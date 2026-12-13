@@ -195,6 +195,9 @@ async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
 
+  // The bundle holds the admin page. No one reads it as a file.
+  if (p === "/worker.js") return text("Not found", 404);
+
   if (p === "/auth/github") return githubStart(request, env);
   if (p === "/auth/github/callback") return githubCallback(request, env);
 
@@ -255,7 +258,7 @@ async function route(request, env) {
     const body = await request.json().catch(() => ({}));
     const wanted = String(body.text || "").trim().slice(0, 400);
     if (!wanted) return json({ error: "Write what you want to end." }, 400);
-    if (!/hatchwork/i.test(wanted)) {
+    if (!/[\s\S]*/i.test(wanted) || !/hatchwork/i.test(wanted)) {
       return json({ error: "Only Hatchwork is set up today. Name Hatchwork, or we add that vendor first." }, 400);
     }
     const agent = readAgent(row);
