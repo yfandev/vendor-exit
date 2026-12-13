@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { missingStack, payInBrowser, runOnMachine } from "../worker/stack.mjs";
+import { cancelInBrowser, disputeInBrowser, missingStack, payInBrowser, runOnMachine } from "../worker/stack.mjs";
 import { runAgent } from "../runner/machine-run.mjs";
 
 const ENV = { NOTTE_API_KEY: "nk", SMOL_CLOUD_TOKEN: "st" };
@@ -55,6 +55,45 @@ test("a refusal from the browser stops the run", async () => {
   const out = await payInBrowser(ENV, 4800, call);
   assert.equal(out.ok, false);
   assert.match(out.refused, /confirmation/);
+});
+
+test("the browser cancels the retainer and asks for no approval", async () => {
+  const { call, seen } = stub({
+    [FN_PATH]: () => ({
+      body: { status: "closed", function_run_id: "r4", result: { ok: true, confirmation: "BL-7C3D1E" } },
+    }),
+  });
+  const out = await cancelInBrowser(ENV, call);
+  assert.equal(out.ok, true);
+  assert.equal(out.confirmation, "BL-7C3D1E");
+  const sent = JSON.parse(seen[0].body);
+  assert.equal(sent.variables.action, "cancel");
+  assert.equal(sent.variables.approval, undefined);
+});
+
+test("the dispute carries the cancellation proof", async () => {
+  const { call, seen } = stub({
+    [FN_PATH]: () => ({
+      body: { status: "closed", function_run_id: "r5", result: { ok: true, confirmation: "BL-9F2A4B" } },
+    }),
+  });
+  const out = await disputeInBrowser(ENV, "BL-7C3D1E", call);
+  assert.equal(out.ok, true);
+  assert.equal(out.confirmation, "BL-9F2A4B");
+  const sent = JSON.parse(seen[0].body);
+  assert.equal(sent.variables.action, "dispute");
+  assert.equal(sent.variables.evidence, "BL-7C3D1E");
+});
+
+test("a dispute with no proof is refused by the function, and the run stops", async () => {
+  const { call } = stub({
+    [FN_PATH]: () => ({
+      body: { status: "closed", function_run_id: "r6", result: { ok: false, refused: "No cancellation proof attached. Find the confirmation first." } },
+    }),
+  });
+  const out = await disputeInBrowser(ENV, "", call);
+  assert.equal(out.ok, false);
+  assert.match(out.refused, /proof/);
 });
 
 test("a missing confirmation number is a refusal, not a success", async () => {

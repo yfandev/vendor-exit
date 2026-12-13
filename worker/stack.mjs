@@ -1,8 +1,9 @@
 // The sponsor stack for one run of a person's agent.
 //
-// Notte is the browser: the Hatchwork function opens the real page, clicks Pay,
-// and returns the confirmation number it saw. Smol is the machine: the agent's
-// run executes inside a microVM that is created for the run and destroyed after.
+// Notte is the browser: the Hatchwork function opens the real pages and clicks
+// pay, cancel and dispute, and returns the confirmation number it saw. Smol is
+// the machine: the agent's run executes inside a microVM that is created for the
+// run and destroyed after.
 //
 // Every function takes a `call` so the tests can run with no keys and no network.
 // A missing key is named, never guessed.
@@ -33,7 +34,9 @@ export function missingStack(env) {
   return missing;
 }
 
-export async function payInBrowser(env, amount, call = fetch) {
+// One gated step in the browser. The function refuses on its own, and this
+// turns either answer into one plain sentence.
+async function callFunction(env, variables, call = fetch) {
   const id = env.NOTTE_FUNCTION_ID || HATCHWORK_FUNCTION;
   const res = await call(NOTTE_BASE + "/functions/" + id + "/runs/start", {
     method: "POST",
@@ -42,11 +45,7 @@ export async function payInBrowser(env, amount, call = fetch) {
       "x-notte-api-key": env.NOTTE_API_KEY,
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      function_id: id,
-      stream: false,
-      variables: { action: "pay", approval: "kai:" + amount, amount, account: ACCOUNT },
-    }),
+    body: JSON.stringify({ function_id: id, stream: false, variables }),
   });
 
   const body = await res.json().catch(() => ({}));
@@ -70,6 +69,20 @@ export async function payInBrowser(env, amount, call = fetch) {
     runId: body.function_run_id,
     sessionId: body.session_id,
   };
+}
+
+export async function payInBrowser(env, amount, call = fetch) {
+  return callFunction(env, { action: "pay", approval: "kai:" + amount, amount, account: ACCOUNT }, call);
+}
+
+// Cancel the retainer. The page must say cancelled, or the step is refused.
+export async function cancelInBrowser(env, call = fetch) {
+  return callFunction(env, { action: "cancel" }, call);
+}
+
+// File the dispute. The function refuses with no cancellation proof attached.
+export async function disputeInBrowser(env, proof, call = fetch) {
+  return callFunction(env, { action: "dispute", evidence: String(proof || "") }, call);
 }
 
 async function smolCall(env, path, init, call) {
