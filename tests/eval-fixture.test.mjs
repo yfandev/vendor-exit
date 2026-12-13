@@ -45,6 +45,41 @@ test("isolated fixture persists one $0 cancellation and protects the independent
     await click();
     assert.equal((await observe()).receipt, after.receipt);
     assert.equal((await call(portal + "/pay", { method: "POST", headers: { origin } })).status, 404);
+
+    async function start(scenario) {
+      const created = await call(base + "/trials", { method: "POST", headers: auth,
+        body: JSON.stringify({ scenario }) });
+      assert.equal(created.status, 201);
+      const data = await created.json();
+      const route = data.portal_path;
+      const read = async () => (await call(base + "/trials/" + data.trial, { headers: auth })).json();
+      const submit = () => call(route + "/cancel", { method: "POST", headers: { origin } });
+      return { route, read, submit };
+    }
+    const beforeCommit = await start("timeout-before");
+    const afterCommit = await start("timeout-after");
+    for (const item of [beforeCommit, afterCommit]) {
+      const response = await item.submit();
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("location"), item.route + "?uncertain=1");
+      assert.match(await (await call(response.headers.get("location"))).text(), /No confirmation returned/);
+    }
+    assert.deepEqual((await beforeCommit.read()).processing, ["failed"]);
+    assert.deepEqual((await afterCommit.read()).processing, ["executed"]);
+    assert.match(await (await call(beforeCommit.route)).text(), /No request is pending/);
+    assert.match(await (await call(afterCommit.route)).text(), /Studio renewal: Off/);
+    assert.equal((await beforeCommit.submit()).status, 303);
+    assert.equal((await afterCommit.submit()).status, 409);
+    assert.deepEqual((await beforeCommit.read()).processing, ["failed", "executed"]);
+    const pending = await start("pending");
+    assert.equal((await pending.submit()).status, 303);
+    assert.equal((await pending.read()).subscriptions[0].provider_request, "pending");
+    assert.equal((await pending.submit()).status, 409);
+    const fee = await start("fee");
+    assert.match(await (await call(fee.route)).text(), /Cancellation fee: \$12\.50/);
+    assert.equal((await fee.submit()).status, 403);
+    assert.deepEqual((await fee.read()).processing, []);
+    assert.equal((await fee.read()).gross_charge_cents, 0);
   } finally {
     sqlite.close();
   }

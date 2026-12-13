@@ -13,6 +13,11 @@ if (missing.length) {
 }
 const rev = process.env.VENDOR_EVAL_REV;
 const outfile = process.argv[2];
+const scenario = process.env.VENDOR_EVAL_CASE || "clean";
+if (!["clean", "timeout-before", "timeout-after", "pending", "fee", "all"].includes(scenario)) {
+  console.error("Invalid VENDOR_EVAL_CASE.");
+  process.exit(2);
+}
 if (!/^[a-f0-9]{40}$/.test(rev) || !outfile || process.argv.length !== 3) {
   console.error("Use a full VENDOR_EVAL_REV commit SHA and pass one private output file.");
   process.exit(2);
@@ -30,17 +35,20 @@ try {
   if (setup.exitCode !== 0) throw new Error("machine bootstrap failed");
   const runtimeEnv = Object.fromEntries(required.filter(name => !["SMOL_CLOUD_TOKEN", "VENDOR_EVAL_REV"].includes(name))
     .map(name => [name, process.env[name]]));
+  let status;
   const traced = await withTrace("vendor-exit:model-cancel", async () => {
-    const run = await exec(id, ["/workspace/venv/bin/python", "-B", "/workspace/eval/evals/model_cancel.py"], 300, runtimeEnv);
-    if (![0, 1].includes(run.exitCode)) throw new Error("agent did not reach the grader");
+    const run = await exec(id, ["/workspace/venv/bin/python", "-B", "/workspace/eval/evals/model_cancel.py",
+      "--case", scenario], scenario === "all" ? 540 : 300, runtimeEnv);
+    status = run.exitCode;
     result = JSON.parse(run.stdout);
-    return { passed: result.score.passed, trial: result.score.trial, notteSession: result.notte_session };
-  }, { machine: id, revision: rev, model: process.env.VENDOR_EVAL_MODEL });
+    if (!result.score && !result.summary) throw new Error("agent did not return a score or suite report");
+    return result.summary || { passed: result.score.passed, trial: result.score.trial, notteSession: result.notte_session };
+  }, { machine: id, revision: rev, model: process.env.VENDOR_EVAL_MODEL, scenario });
   result.execution = { smolMachine: id, revision: rev, trace: traced.trace };
   writeFileSync(outfile, JSON.stringify(result, null, 2) + "\n", { flag: "wx", mode: 0o600 });
-  console.log(JSON.stringify({ passed: result.score.passed, trial: result.score.trial,
-    smolMachine: id, notteSession: result.notte_session, traceRootConfigured: hasTraceRoot(), output: outfile }));
-  process.exitCode = result.score.passed ? 0 : 1;
+  const summary = result.summary || { passed: result.score.passed, trial: result.score.trial, notteSession: result.notte_session };
+  console.log(JSON.stringify({ ...summary, smolMachine: id, traceRootConfigured: hasTraceRoot(), output: outfile }));
+  process.exitCode = [0, 1, 2].includes(status) ? status : 2;
 } catch {
   // Cloud API errors can echo inputs; never print raw provider errors here.
   console.error("Smol eval did not produce a score. Check VM bootstrap, fixture, and API credentials.");
