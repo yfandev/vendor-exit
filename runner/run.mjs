@@ -40,27 +40,35 @@ if (!keys.smol) {
 }
 
 const machine = await createMachine("vendor-exit-run");
-console.log(`Smol machine ${machine.id || machine.name} is up.`);
+const id = machine.id || machine.machineId;
+console.log(`Smol machine ${id} is up.`);
 
+let code = 0;
 try {
-  const clone = await exec(machine.id, [
-    "sh",
-    "-lc",
-    `cd /workspace && git clone --depth 1 ${REPO} repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs`,
-  ]);
-  if (clone.exitCode !== 0) {
-    console.error(clone.stdout || "", clone.stderr || "");
-    process.exit(clone.exitCode || 1);
-  }
+  // The node image has no git, so install it before the clone.
+  const setup = await exec(id, ["sh", "-lc", "apk add --no-cache git >/dev/null 2>&1 || true; git --version"]);
+  console.log(setup.stdout?.trim() || "git install attempted");
+
+  const run = await exec(
+    id,
+    ["sh", "-lc", `cd /workspace && git clone --depth 1 ${REPO} repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs`],
+    420,
+  );
+  code = run.exitCode ?? 1;
+  const tail = `${run.stdout || ""}${run.stderr || ""}`.slice(-2500);
+  console.log(tail);
+
   const { trace } = await withTrace(
     "vendor-exit-run",
-    async () => ({ exitCode: clone.exitCode, machine: machine.id }),
-    { machine: machine.id, repo: REPO, notte: keys.notte },
+    async () => ({ exitCode: code, machine: id, notte: keys.notte }),
+    { machine: id, repo: REPO, notte: keys.notte },
   );
   mkdirSync(new URL("../evals/results/", import.meta.url), { recursive: true });
   writeFileSync(new URL("../evals/results/trace.json", import.meta.url), JSON.stringify(trace, null, 2));
-  console.log(`Machine exit code ${clone.exitCode}. Trace recorded: ${keys.traceroot ? "TraceRoot" : "local file"} .`);
-  console.log(clone.stdout.slice(-2000));
+  console.log(`Machine exit code ${code}. Trace recorded: ${keys.traceroot ? "TraceRoot" : "local file"}.`);
 } finally {
-  await destroyMachine(machine.id);
+  await destroyMachine(id);
+  console.log(`Smol machine ${id} destroyed.`);
 }
+
+process.exit(code);
