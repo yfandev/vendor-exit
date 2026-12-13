@@ -16,6 +16,12 @@ node tools/serve.mjs
 
 The mirror is not the official bench. Its numbers come from `engine/`, a local copy of the chores. Report them only as mirror numbers.
 
+## Additional evals
+
+- [Eval kit](../evals/README.md): a focused cancellation-receipt regression, independent evidence grader, and live demo checklist.
+- [Harbor extension](../evals/harbor/README.md): a separate scenario where the right subscription must be cancelled without touching a similarly named one. Its upstream reference/no-op/reckless gates pass; it is not one of the official benchmark tasks.
+- `node evals/receipt-regression.mjs --json` reports the paired scripted regression with per-case checks and traces. Keep it separate from mirror totals and official Harbor scores.
+
 ## Official bench
 
 The official bench is https://github.com/traceroot-ai/personal-agent-bench . It needs Docker, `uv` and Harbor. Read its `docs/how-it-works.md` before the first run.

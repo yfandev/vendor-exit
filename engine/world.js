@@ -105,6 +105,7 @@ export function applyAction(w, a) {
       const c = code(w);
       sub.status = "cancelled";
       sub.autoRenew = false;
+      sub.confirmation = c;
       const page = `Subscription cancelled. Auto-renewal is off. Confirmation ${c}.`;
       w.pages[a.siteId] = page;
       w.seen.push(c);
