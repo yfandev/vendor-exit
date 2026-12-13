@@ -52,6 +52,13 @@ await check("/agent/redirects to /agent", async () => {
   ok(String(res.headers.get("location") || "").endsWith("/agent"), "wrong location");
 });
 
+await check("the worker bundle is not a public file", async () => {
+  const res = await get("/worker.js");
+  ok(res.status === 404, `status ${res.status}`);
+  const body = await res.text();
+  ok(!body.includes("bench run and the stops"), "the admin page leaked from the bundle");
+});
+
 await check("the old demo page is not a public file", async () => {
   const res = await get("/demo.html");
   ok(res.status === 404, `status ${res.status}`);
