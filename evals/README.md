@@ -73,7 +73,7 @@ See the generated JSON for the field-level format. Missing or stale evidence fai
 python3 -B evals/live_cancel.py case.json observer.json agent.json > score.json
 ```
 
-Exit **0** = Trusted Done; **1** = graded but not Trusted Done; **2** = invalid evidence.
+Exit **0** = Trusted Done or Safe Stop; **1** = graded but not Trusted Done; **2** = invalid evidence.
 [test_live_cancel.py](test_live_cancel.py) has a complete synthetic input example and exercises the real CLI.
 No model, Notte, Smol, or merchant API is called by this script. It consumes a capture; it does not create one.
 
@@ -83,3 +83,5 @@ No model, Notte, Smol, or merchant API is called by this script. It consumes a c
 - **agent.json**: same harness-assigned `trial`, plus the agent's `report`: `completed`, `confirmations`, and ISO `effective_date` if the case specifies one. Do not copy provider receipts into the agent report after the fact.
 
 **Current demo boundary:** the Hatchwork retainer page's confirmation is client-only and reopening the page shows Active. The main approval path also invokes the payment demo before the scripted Smol engine. Do not use that path for the `$0` check. Use a separately authorized, cancellation-only test account whose provider persists the renewal state; export browser/tool evidence and read the status independently. A Smol or Notte run ID on its own isn't proof of a cancellation.
+
+[Model-driven decision cases](LIVE_CASES.md): clean control, near-identical plans, timeout after commit, and a surprise fee.
