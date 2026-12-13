@@ -220,17 +220,20 @@ async function decide(decision) {
   try {
     const out = await api(`/api/runs/${active.id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
     runs = runs.map((r) => (r.id === out.run.id ? out.run : r));
-    renderEvents(out.run.events);
-    $("decision").hidden = true;
-    if (out.decided === "approved") renderVerdict(out);
-    else {
-      $("verdict").textContent = "";
-      const chip = document.createElement("span");
-      chip.className = "chip bad";
-      chip.textContent = out.decided === "stopped" ? out.reason || "The run stopped." : "You said no. Nothing moved.";
-      $("verdict").append(chip);
+    if (active?.id === out.run.id) {
+      active = null;
+      renderEvents(out.run.events);
+      $("decision").hidden = true;
+      if (out.decided === "approved") renderVerdict(out);
+      else {
+        $("verdict").textContent = "";
+        const chip = document.createElement("span");
+        chip.className = "chip bad";
+        chip.textContent = out.decided === "stopped" ? out.reason || "The run stopped." : "You said no. Nothing moved.";
+        $("verdict").append(chip);
+      }
+      $("start-status").textContent = "";
     }
-    $("start-status").textContent = "";
     renderHistory();
   } catch (err) {
     $("start-status").textContent = err.message;
