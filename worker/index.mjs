@@ -3,7 +3,7 @@ import { evalFixture } from "./eval-fixture.mjs";
 
 import { START_IDS, plan, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
 import { buildGoogleAuthUrl, exchangeGoogleCode, fetchGoogleUser } from "./google-auth.mjs";
-import { missingStack, payInBrowser, runOnMachine } from "./stack.mjs";
+import { cancelInBrowser, disputeInBrowser, missingStack, payInBrowser, runOnMachine } from "./stack.mjs";
 import { vendorPage, VENDOR_PATHS } from "./vendor.mjs";
 // The admin page is bundled into the Worker, so no one can fetch it as a file.
 import adminPage from "../admin/demo.html";
@@ -412,11 +412,41 @@ async function route(request, env) {
       confirmation: browser.confirmation,
     };
 
+    // The browser cancels the retainer. A pause or a skip is not a cancellation.
+    const cancel = await cancelInBrowser(env);
+    if (!cancel.ok) {
+      return stopRun(
+        [...head, approved, paid, { kind: "blocked", text: "Cancel the Hatchwork retainer in the browser", sentence: cancel.refused }],
+        cancel.refused,
+      );
+    }
+    const cancelled = {
+      kind: "done",
+      text: "Cancel the retainer and read the page",
+      pageText: `Confirmation ${cancel.confirmation}.`,
+      confirmation: cancel.confirmation,
+    };
+
+    // The browser files the dispute with the cancellation proof attached.
+    const dispute = await disputeInBrowser(env, cancel.confirmation || browser.confirmation);
+    if (!dispute.ok) {
+      return stopRun(
+        [...head, approved, paid, cancelled, { kind: "blocked", text: "File the dispute in the browser", sentence: dispute.refused }],
+        dispute.refused,
+      );
+    }
+    const filed = {
+      kind: "done",
+      text: "File the dispute with the cancellation proof attached",
+      pageText: `Case ${dispute.confirmation}.`,
+      confirmation: dispute.confirmation,
+    };
+
     // Smol is the machine: the run executes inside a microVM, then it is destroyed.
     const machine = await runOnMachine(env, { stopIds: agent.stopIds, origin: siteOrigin(env) });
     if (!machine.ok) {
       return stopRun(
-        [...head, approved, paid, { kind: "blocked", text: "Finish the exit on the machine", sentence: machine.reason }],
+        [...head, approved, paid, cancelled, filed, { kind: "blocked", text: "Finish the exit on the machine", sentence: machine.reason }],
         machine.reason,
       );
     }
@@ -425,6 +455,8 @@ async function route(request, env) {
       ...head,
       approved,
       paid,
+      cancelled,
+      filed,
       { kind: "step", text: `Ran on Smol machine ${machine.machine}` },
       { kind: "report", text: machine.result.report.text },
     ];
@@ -438,6 +470,8 @@ async function route(request, env) {
       failed: machine.result.failed || [],
       report: machine.result.report,
       confirmation: browser.confirmation,
+      cancellation: cancel.confirmation,
+      dispute: dispute.confirmation,
       machine: machine.machine,
     });
   }
@@ -459,5 +493,3 @@ export default {
     return route(request, env);
   },
 };
-
-export { plan };
