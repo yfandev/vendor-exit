@@ -6,7 +6,8 @@
   "description": "An agent that ends a vendor completely, with safety stops it writes from its own mistakes.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:py": "python3 -m unittest discover -s tests -p test_*.py",
+    "test:py": "python3 -m unittest discover -s tests -p test_*.py && python3 -m unittest discover -s vendor_exit/tests -t . -p test_*.py",
+    "test:harbor": "python3 -m unittest discover -s vendor_exit/tests -t . -p test_*.py",
     "e2e": "node tests/e2e.mjs",
     "eval": "node evals/run.mjs",
     "dev": "npm --prefix frontend run dev",
