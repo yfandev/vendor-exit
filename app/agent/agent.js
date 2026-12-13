@@ -156,14 +156,14 @@ function renderHistory() {
 }
 
 async function load() {
-  const session = await fetch("/auth/freebuff/session", { credentials: "same-origin" }).then((r) => r.json()).catch(() => null);
+  const session = await fetch("/auth/session", { credentials: "same-origin" }).then((r) => r.json()).catch(() => null);
   const signedIn = Boolean(session && session.user);
   $("gate").hidden = signedIn;
   $("signout").hidden = !signedIn;
   $("app").hidden = !signedIn;
   if (!signedIn) return;
 
-  $("who").textContent = session.user.name || session.user.email || "Signed in";
+  $("who").textContent = session.user.name ? `${session.user.name} · @${session.user.login}` : `@${session.user.login}`;
 
   const out = await api("/api/agent");
   if (out.signedOut) return;

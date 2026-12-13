@@ -10,7 +10,7 @@
     <header class="top">
       <a class="back" href="/">Vendor Exit</a>
       <span id="who" class="who"></span>
-      <form id="signout" method="post" action="/auth/freebuff/signout" hidden>
+      <form id="signout" method="post" action="/auth/signout" hidden>
         <button class="link" type="submit">Sign out</button>
       </form>
     </header>
@@ -19,10 +19,9 @@
       <h1>Your own agent</h1>
       <p>Each person gets one agent. It keeps its own safety stops and its own runs.</p>
       <div class="providers">
-        <a class="primary" href="/auth/freebuff/signin?returnTo=/agent">Continue with Google</a>
-        <a class="primary dark" href="/auth/freebuff/signin?returnTo=/agent">Continue with GitHub</a>
+        <a class="primary dark" href="/auth/github?returnTo=/agent">Continue with GitHub</a>
       </div>
-      <p class="fine">The next screen is Freebuff. It runs the Google and GitHub login, so this site never sees your password. Pick the same provider there.</p>
+      <p class="fine">GitHub runs the login. This site never sees your password. We keep your GitHub login name, not your password or your repositories.</p>
     </main>
 
     <main id="app" hidden>
