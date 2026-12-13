@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 let agent = null;
 let proposals = [];
 let active = null;
+let runs = [];
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -100,8 +101,6 @@ function renderEvents(events) {
   box.scrollTop = box.scrollHeight;
 }
 
-let runs = [];
-
 function renderRun(run) {
   active = run;
   renderEvents(run.events);
@@ -131,7 +130,6 @@ function renderVerdict(out) {
     bad.textContent = out.failed.join(", ");
     $("verdict").append(bad);
   }
-  if (out.report) $("steps").append(line(out.report.text, "report"));
 }
 
 function renderHistory() {
