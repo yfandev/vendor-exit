@@ -20,6 +20,7 @@ https://smolmachines.com/console/members
 
 ---
 
-- how do we give the agent access to the vendor account? does notte handle captchas? and in case the vendor checks IPs, maybe we should have it route through a residential proxy or route our machine or tailnet.
+- how do we give the agent access to the vendor account? it needs a username and password
+- does notte handle captchas? and in case the vendor checks IPs, maybe we should have it route through a residential proxy or route our machine or tailnet.
 - we should run it through a domain courtesy of smolmachines's credit
 - 
