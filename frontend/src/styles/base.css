@@ -1,0 +1,149 @@
+:root {
+  --shadow-lift: 0 1px 0 rgb(16 22 20 / 0.04), 0 16px 40px -16px rgb(16 22 20 / 0.22);
+  --shadow-receipt: 0 40px 90px -30px rgb(0 0 0 / 0.7);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: clamp(12px, min(1.1111vw, 1.7778vh), 24px);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  body {
+    margin: 0;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  @media (max-width: 1023px) {
+    html {
+      font-size: 16px;
+    }
+    body {
+      width: auto;
+      height: auto;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+  }
+
+  .num,
+  .evidence {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "liga" 0, "calt" 0;
+  }
+
+  .lang {
+    font-family: var(--font-serif);
+    text-wrap: pretty;
+    hanging-punctuation: first;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  .on-obsidian {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  .on-obsidian *:focus-visible {
+    outline-color: var(--color-on-obsidian);
+  }
+}
+
+.hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    rgb(16 22 20 / 0.1) 5px 6px
+  );
+}
+
+.double-hull {
+  background: var(--color-obsidian);
+  border: 2px solid var(--color-obsidian);
+  padding: 3px;
+}
+
+.double-hull-inner {
+  border: 1px solid var(--color-obsidian-line);
+  background: var(--color-obsidian);
+}
+
+.double-hull-inner--recorded {
+  border: 1px dashed var(--color-on-obsidian-3);
+  background: var(--color-obsidian);
+}
+
+.shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+
+.shadow-receipt {
+  box-shadow: var(--shadow-receipt);
+}
+
+.glyph-fit {
+  container-type: inline-size;
+}
+
+.glyph-fit-text {
+  font-size: min(4.25rem, calc(100cqw / (var(--chars, 20) * 0.62)));
+  line-height: 1.08;
+}
+
+.receipt {
+  container-type: inline-size;
+  aspect-ratio: 11 / 8.5;
+  background: var(--color-white);
+  color: var(--color-ink);
+}
+
+.receipt-body {
+  font-size: 1.5cqw;
+  padding: 4.2cqw 5cqw;
+}
+
+.receipt-double-rule {
+  border-top: 2px solid var(--color-ink);
+  padding-top: 3px;
+  border-bottom: 1px solid var(--color-ink);
+}
+
+.live-stage {
+  display: grid;
+  gap: 1.5rem;
+  height: 100%;
+  grid-template-columns: clamp(18rem, 20vw, 20rem) minmax(0, 1fr) clamp(19rem, 22vw, 22rem);
+}
+
+@media (max-width: 1023px) {
+  .live-stage {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .receipt {
+    aspect-ratio: auto;
+  }
+  .receipt-body {
+    font-size: 14px;
+    padding: 20px 18px;
+  }
+}

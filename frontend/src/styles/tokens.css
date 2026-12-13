@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  /* Ledger: light neutral paper and ink */
+  --color-paper: #F4F5F2;
+  --color-sheet: #FCFCFA;
+  --color-white: #FFFFFF;
+  --color-sunk: #ECEEEA;
+  --color-hairline: #D9DDD6;
+  --color-rule: #B9BFB7;
+  --color-rule-strong: #7D867F;
+  --color-ink: #101614;
+  --color-ink-2: #3D4743;
+  --color-ink-3: #5F6A64;
+  --color-ink-4: #848D87;
+
+  /* Machine: dark microVM hull and receipt backdrop */
+  --color-obsidian: #0B0E0D;
+  --color-obsidian-2: #141917;
+  --color-obsidian-3: #1E2522;
+  --color-obsidian-line: #2C3531;
+  --color-on-obsidian: #EEF1EE;
+  --color-on-obsidian-2: #A7B1AB;
+  --color-on-obsidian-3: #7F8A84;
+
+  /* State: four hues plus neutral frozen */
+  --color-verified: #0A6B3D;
+  --color-verified-wash: #E3F1E8;
+  --color-verified-line: #9CCFB0;
+  --color-verified-bright: #5FD396;
+
+  --color-blocked: #B3200F;
+  --color-blocked-wash: #FBE9E5;
+  --color-blocked-line: #EDA79C;
+  --color-blocked-bright: #FF7A66;
+
+  --color-awaiting: #F0A800;
+  --color-awaiting-wash: #FFF2CC;
+  --color-awaiting-edge: #855000;
+  --color-awaiting-bright: #FFC23D;
+
+  --color-learned: #1A46B8;
+  --color-learned-wash: #E6ECFA;
+  --color-learned-line: #A9BDEF;
+  --color-learned-bright: #8FB0FF;
+
+  /* Typography */
+  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sign: "IBM Plex Sans Condensed", "IBM Plex Sans Variable", ui-sans-serif, sans-serif;
+  --font-serif: "IBM Plex Serif", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Motion */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 480ms;
+  --dur-5: 720ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}

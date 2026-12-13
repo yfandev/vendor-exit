@@ -1,0 +1,40 @@
+@page {
+  size: 11in 8.5in;
+  margin: 0;
+}
+
+@media print {
+  .topbar,
+  .runrail,
+  .receipt-actions,
+  .provenance,
+  .notice-bar {
+    display: none !important;
+  }
+
+  html,
+  body,
+  .receipt-stage {
+    background: #ffffff !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .receipt {
+    width: 11in !important;
+    height: 8.5in !important;
+    box-shadow: none !important;
+    transform: none !important;
+    break-after: page;
+  }
+
+  .exhibits {
+    display: block !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

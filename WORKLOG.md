@@ -29,9 +29,17 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 4. **`E4`–`E8`:** Preserved upstream `sub.confirmation` fix (`E4`), added `merchant_before_bank: 8` & `company_floor: 11` to `STOP_RULE` (`E5`), added `acct 8821` / `acct 4490` suffixes on Hatchwork payees (`E6`), added `sub.skipText` / clean non-dogfood default skip text (`E7`), and included structured `action` on trace items + `world` on `runDemo()` (`E8`).
 5. **Tests:** Added 6 TDD tests in `tests/engine.test.mjs`; all 24 Node tests (`npm test`), 16 Python guard tests (`npm run test:py`), and `evals/test_grade.py` pass, while `evals/results/before-after.md` stays at `4/7 -> 7/7` (`57% -> 100%`) trusted.
 
+6. **Built & verified flagship UI (`frontend/` + `tools/build-flagship.mjs`):**
+   - Implemented the full `frontend/` application per `docs/UI_SPEC.md` (React 19.1, Vite 6.3, TypeScript 5.8 `strict`, Tailwind CSS v4, Motion, Lucide, self-hosted IBM Plex `@fontsource` fonts):
+     - Design tokens, print stylesheet (`11in × 8.5in` landscape `@page`), strict TypeScript event/API/replay contracts, domain/account LCS diff & formatting utilities, `AppState` reducer + director beat pacing, `MirrorSource` wrapping `@engine/*` directly (`starts with changed_bank_details -> spend_cap -> 3 confirmations`), `LiveSource`, and `ReplaySource`.
+     - Shell (`TopBar`, `RunRail`, `Notice`), presenter clicker-safe shortcuts (`usePresenterKeys`, `KeySheet`), and all four views: View A (`Live`: `CommandStage`, `OwnerThread`, `MachineFrame`, `ActionLine`, `GateRail`, `InterceptPanel`, `ApprovalHold`, `CompletionStrip`), View B (`Lab`: `ReplayAct`, `LoopAct`, `ScoresAct`), View C (`Ledger`: interactive 13-rule → stop SVG wiring diagram, Freeze Seal check, slide-over Stop Sheet), and View D (`Receipt`: obsidian stage, 11:8.5 paper receipt, truthful status line, inline `<Evidence>` provenance panel, PDF print exhibits).
+   - Added `tools/build-flagship.mjs` composing `node tools/build.mjs` + `npm --prefix frontend run build` -> `public/` (preserving `worker.js`, `agent.html`, `agent/`, `engine/`, `manifest.json`).
+   - Added 4 Vitest test files in `frontend/tests/` (`diff`, `benchResult`, `mirrorSource`, `reducer`).
+   - Verified green: `npm --prefix frontend test` (`4` files, `7/7` tests), `npm --prefix frontend run build` (`tsc --noEmit && vite build`), `node tools/build-flagship.mjs`, `npm test` (`24/24`), `npm run test:py` (`16/16`), and `python3 -B -m unittest discover -s evals -v` (`8/8`).
+
 ## Current State & Next Steps
 
-- **Current state:** Engine blockers `E1`–`E8` fixed, verified, and pushed on `main`. Ready to scaffold and run the flagship `frontend/` app per `docs/UI_SPEC.md`.
+- **Current state:** Flagship `frontend/` UI built, verified, bundled via `tools/build-flagship.mjs`, and running locally on Vite (`http://127.0.0.1:5173`). All engine, Python guard, eval, and frontend tests pass.
 - **Next steps:**
-  1. Build `frontend/` (React, Vite, TypeScript, Tailwind CSS v4, Motion, Lucide, self-hosted IBM Plex) with all 4 views, `MirrorSource` (`@engine/*`), `LiveSource`, Vitest tests, and `tools/build-flagship.mjs` -> `public/` (preserving `worker.js` and `/agent`).
-  2. Start Vite dev server, verify UI and unit tests, commit, and push.
+  1. Wire `LiveSource` backend SSE endpoints into `runner/run.mjs --stack` + `runner/notte.mjs`.
+  2. Complete Harbor bench integration & live portal chore verification before `17:00 PT` code freeze.
