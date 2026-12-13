@@ -17,3 +17,22 @@ https://smolmachines.com/console/members
 - does notte handle captchas? and in case the vendor checks IPs, maybe we should have it route through a residential proxy or route our machine or tailnet.
 - we should run it through a domain courtesy of smolmachines's credit
 - how much autonomy does the agent get? When the user has to know how to give approval if the agent is asking for approval. Otherwise, as a founder, I might ask it to cancel A, B, and C subscriptions and completely forget about them until three weeks from now when it's too late to cancel.
+
+---
+
+## Auth, Step-Up Verification, Delegation & Modularity
+
+- **Step-up Passkey / WebAuthn (`userVerification: "required"` → Touch ID / Face ID):**
+  - Keep the normal session cookie (`ve_session`, 30-day TTL) for low-risk browsing and drafting so day-to-day use stays frictionless.
+  - Require 1-tap WebAuthn / Passkey step-up **only** at real risk boundaries: money movement above cap, stop overrides (changed bank account, recently used service, EIN disclosure), and irreversible vendor cancellations.
+  - Bind the server-issued WebAuthn challenge to `(run_id, action, vendor, amount, payee_account)` and record `(signer_sub, role, webauthn_credential_id, verified_at)` in the TraceRoot audit trace.
+- **Authorized Team Delegation (minimize annoyance while keeping auth):**
+  - Move agents and runs from a single `sub` to `org_id` with an `org_members` capability table: `{ role: "owner" | "finance" | "ops", can_cancel, spend_limit, allowed_vendors }`.
+  - Authorized teammates acting **within** their delegated limits approve directly with their own 1-tap Touch ID / passkey (no blocking, no waiting on the founder).
+  - Only actions above their cap or outside their scope escalate to an `owner`, with scheduled reminders / fallback approver before renewal cutoffs.
+- **Modular User/Org Profiles (de-hardcoding "Kai" and "Hatchwork"):**
+  - Keep Kai's 13 rules and `$300 / $1,000 / $40,000` limits as the default `personal-agent-bench` eval fixture.
+  - Parameterize `engine/stops.js` and `worker/` to accept a per-user/per-org `profile` (`ownerName`, `orgName`, limits, vendor targets, authorized actors) loaded from D1 for live accounts.
+- **Least-Privilege Sign-In Prompt:**
+  - Keep GitHub OAuth public-only (omit `scope=read:user`, fixed in `worker/index.mjs` commit `8062624`) so users never see "will be able to read your private profile information".
+  - If email is ever required later (e.g., org invites/receipts), request `scope=user:email` only.
