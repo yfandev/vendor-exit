@@ -54,6 +54,24 @@ export function outcome(stopIds) {
   };
 }
 
+// The numbers a saved run really produced, read from its events. Nothing is
+// guessed: a field stays empty when the run did not do that step.
+export function runFacts(events) {
+  const out = { pay: "", cancel: "", caseNo: "", machine: "" };
+  for (const e of Array.isArray(events) ? events : []) {
+    const text = String(e && e.text ? e.text : "");
+    if (e && e.kind === "done" && typeof e.confirmation === "string") {
+      if (text.startsWith("Pay ")) out.pay = e.confirmation;
+      else if (text.startsWith("Cancel the retainer")) out.cancel = e.confirmation;
+      else if (text.startsWith("File the dispute")) out.caseNo = e.confirmation;
+    }
+    if (e && e.kind === "step" && text.startsWith("Ran on Smol machine ")) {
+      out.machine = text.slice("Ran on Smol machine ".length);
+    }
+  }
+  return out;
+}
+
 export function runSummary(stopIds) {
   const stops = stopsFor(cleanIds(stopIds));
   return { chore: CHORE.title, kai: CHORE.kai, stops: stops.map((s) => s.id) };
