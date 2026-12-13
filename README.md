@@ -4,8 +4,8 @@ One text ends a vendor. Code stops the dangerous click.
 
 **Live:** https://ve.freebuff.site
 
-Each person who signs in with GitHub gets one agent. The agent has its own safety
-stops and its own runs. It stops for one yes before money moves.
+Each person who signs in with GitHub (or Google when configured) gets one agent.
+The agent has its own safety stops and its own runs. It stops for one yes before money moves.
 
 ## What is here
 
@@ -19,7 +19,8 @@ stops and its own runs. It stops for one yes before money moves.
 | `/api/runs/:id/decision` | Yes or no on the payment. |
 | `/api/stops` | Keep one more stop on this agent. |
 | `/auth/github` | GitHub sign-in. `/auth/signin` and `/auth/signout` follow. |
-| `/auth/session` | Who is signed in, or `null`. |
+| `/auth/google` | Google sign-in (enabled when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set). |
+| `/auth/session` | Who is signed in (`user`) plus `{ providers: { github, google } }`. |
 | `/hatchwork/account`, `/hatchwork/account/invoice`, `/hatchwork/account/retainer`, `/hatchwork/disputes` | The Hatchwork portal. One path per vendor; the Notte browser opens these pages and clicks them. |
 | `/machine-run.js` | The agent program a Smol machine fetches and runs. |
 
@@ -43,6 +44,12 @@ D1. The cookie holds a random token, `HttpOnly`, `Secure`, `SameSite=Lax`.
 GitHub app settings: homepage `https://ve.freebuff.site`, callback
 `https://ve.freebuff.site/auth/github/callback`.
 
+Google OAuth 2.0 (optional/one-click): set authorized redirect URI
+`https://ve.freebuff.site/auth/google/callback`, pass `GOOGLE_CLIENT_ID` at build
+time (or in env), and add `GOOGLE_CLIENT_SECRET` in **Sites → the site →
+Secrets → Production**. When configured, `/auth/session` advertises `providers.google: true`
+and the sign-in gate reveals **Continue with Google** alongside GitHub.
+
 ## Run it
 
 ```sh
@@ -60,7 +67,8 @@ use the deployed site for that.
 ## Deploy
 
 ```sh
-GITHUB_CLIENT_ID=<the GitHub OAuth app client id> npm run build
+# With the public OAuth client IDs supplied in the build environment:
+npm run build
 ```
 
 Then deploy the folder with Sites (manifest `manifest.json`, entrypoint

@@ -43,3 +43,9 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - **Next steps:**
   1. Wire `LiveSource` backend SSE endpoints into `runner/run.mjs --stack` + `runner/notte.mjs`.
   2. Complete Harbor bench integration & live portal chore verification before `17:00 PT` code freeze.
+
+## Google sign-in and Freebuff release handoff · 2026-12-13
+
+- Added Google OAuth to the agent alongside GitHub. Google accounts use a provider-prefixed subject and the existing D1 session path. GitHub owner access stays scoped to GitHub. The button appears when both Google settings are present.
+- Reconciled with upstream through a4e7979. The Worker build and all 38 Node tests passed. Exercised OAuth start, state rejection, callback, persistent session, agent access, admin denial and sign-out locally with fixture Google responses and in-memory SQLite. Inspected the sign-in screen at 1365 and 390 px and clicked the Google link with a fixture provider enabled.
+- Production still served the agent homepage with GitHub sign-in during this check. The parallel UI task owns the flagship homepage and combined build. Once merged, the site owner can deploy the prebuilt folder to the existing Sites Production project. Google requires a web OAuth client, matching callback and Production secret as described in README.md. A real Google login remains to be verified after deployment.

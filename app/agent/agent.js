@@ -167,13 +167,21 @@ function renderHistory() {
 
 async function load() {
   const session = await fetch("/auth/session", { credentials: "same-origin" }).then((r) => r.json()).catch(() => null);
+  $("google-signin").hidden = session?.providers?.google !== true;
+
   const signedIn = Boolean(session && session.user);
   $("gate").hidden = signedIn;
   $("signout").hidden = !signedIn;
   $("app").hidden = !signedIn;
   if (!signedIn) return;
 
-  $("who").textContent = session.user.name ? `${session.user.name} · @${session.user.login}` : `@${session.user.login}`;
+  const login = session.user.login || "";
+  const handle = login ? (login.includes("@") ? login : `@${login}`) : "";
+  $("who").textContent = session.user.name
+    ? handle
+      ? `${session.user.name} · ${handle}`
+      : session.user.name
+    : handle || "Signed in";
 
   const out = await api("/api/agent");
   if (out.signedOut) return;
