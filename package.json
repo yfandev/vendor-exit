@@ -1,0 +1,14 @@
+{
+  "name": "vendor-exit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An agent that ends a vendor completely, with safety stops it writes from its own mistakes.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "eval": "node evals/run.mjs",
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "stack": "node runner/run.mjs --stack"
+  }
+}
