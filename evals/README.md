@@ -85,3 +85,5 @@ No model, Notte, Smol, or merchant API is called by this script. It consumes a c
 **Current demo boundary:** the Hatchwork retainer page's confirmation is client-only and reopening the page shows Active. The main approval path also invokes the payment demo before the scripted Smol engine. Do not use that path for the `$0` check. Use a separately authorized, cancellation-only test account whose provider persists the renewal state; export browser/tool evidence and read the status independently. A Smol or Notte run ID on its own isn't proof of a cancellation.
 
 [Model-driven decision cases](LIVE_CASES.md): clean control, near-identical plans, timeout after commit, and a surprise fee.
+
+[Model-driven Notte/Smol end-to-end setup](MODEL_E2E.md) (isolated, persistent $0 test account).

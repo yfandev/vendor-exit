@@ -1,3 +1,4 @@
+import { evalFixture } from "./eval-fixture.mjs";
 // The server for the agent page. Sign-in is GitHub. One row per person, keyed by
 // the GitHub account id. Nothing here trusts an id from the client.
 
@@ -375,6 +376,7 @@ async function route(request, env) {
 
 export default {
   fetch(request, env) {
+    if (new URL(request.url).pathname.startsWith("/__vendor_exit_eval/")) return evalFixture(request, env);
     return route(request, env);
   },
 };

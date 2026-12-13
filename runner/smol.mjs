@@ -35,10 +35,10 @@ export async function createMachine(name = "vendor-exit") {
   });
 }
 
-export async function exec(machineId, command, timeoutSeconds = 300) {
+export async function exec(machineId, command, timeoutSeconds = 300, env) {
   return call(`/v1/machines/${machineId}/exec`, {
     method: "POST",
-    body: JSON.stringify({ command, timeoutSeconds }),
+    body: JSON.stringify({ command, timeoutSeconds, ...(env ? { env } : {}) }),
   });
 }
 

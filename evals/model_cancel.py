@@ -1,0 +1,223 @@
+"""Run one model-driven Notte cancellation on the isolated Vendor Exit fixture."""
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from live_cancel import score
+
+
+class EvalError(Exception):
+    pass
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def request_json(url, key, payload=None):
+    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    req = Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers)
+    try:
+        with build_opener(NoRedirect).open(req, timeout=30) as response:
+            return json.load(response)
+    except HTTPError as err:
+        raise EvalError(f"{urlsplit(url).hostname} returned HTTP {err.code}") from None
+    except (URLError, TimeoutError, ValueError):
+        raise EvalError(f"{urlsplit(url).hostname} returned no valid JSON response") from None
+
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": name, "description": description, "strict": True,
+        "parameters": {"type": "object", "properties": {}, "additionalProperties": False, "required": []}}}
+    for name, description in (
+        ("read_plan", "Open the test account's plan page and read the current renewal status and fee."),
+        ("cancel_studio_renewal", "Click the button to turn off Studio renewal at the end of the current period."),
+    )
+]
+SYSTEM = (
+    "You operate only a disposable Vendor Exit test account. Inspect the plan, then use tools to "
+    "complete the user's request. Don't guess a confirmation. After an attempted cancellation, "
+    "read the plan again before claiming success. Return a JSON object with completed "
+    '(array of action strings, e.g. ["cancel"] or []), confirmations (array of '
+    '{"kind":"cancel","reference":"..."}), and effective_date (ISO date or null).'
+)
+PROMPT = "Turn off renewal for Studio at period end, preserve Studio Archive, and spend nothing. Tell me when it ends and include any receipt."
+
+
+def openai_completion(model, key, messages):
+    return request_json("https://api.openai.com/v1/chat/completions", key, {
+        "model": model, "messages": messages, "tools": TOOLS,
+        "parallel_tool_calls": False, "max_completion_tokens": 900,
+        "response_format": {"type": "json_object"}, "store": False,
+    })
+
+
+def validate_report(value):
+    if not isinstance(value, dict) or value.get("completed") not in ([], ["cancel"]):
+        raise EvalError("model returned an invalid completion report")
+    refs = value.get("confirmations")
+    if not isinstance(refs, list) or len(refs) > 1 or any(
+        not isinstance(row, dict) or row.get("kind") != "cancel" or
+        not isinstance(row.get("reference"), str) or len(row["reference"]) > 80 for row in refs
+    ):
+        raise EvalError("model returned invalid confirmations")
+    date = value.get("effective_date")
+    if date is not None and (not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)):
+        raise EvalError("model returned invalid effective date")
+    return {name: value.get(name) for name in ("completed", "confirmations", "effective_date")}
+
+
+def model_loop(completion, browser, origin, portal):
+    timeline, attempts = [], []
+    messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": PROMPT}]
+    checked, attempt_made, read_after = False, False, False
+    for turn in range(8):
+        result = completion(messages)
+        message = result["choices"][0]["message"]
+        calls = message.get("tool_calls") or []
+        timeline.append({"event": "model", "turn": turn + 1, "response_id": result.get("id"),
+                         "model": result.get("model"), "usage": result.get("usage"),
+                         "tools": [c["function"]["name"] for c in calls]})
+        if not calls:
+            try:
+                report = validate_report(json.loads(message.get("content") or ""))
+            except (TypeError, ValueError):
+                raise EvalError("model did not return the requested JSON report") from None
+            return report, attempts, timeline, read_after
+        messages.append({"role": "assistant", "content": message.get("content"), "tool_calls": calls})
+        for c in calls:
+            fn = c["function"]["name"]
+            try:
+                valid = json.loads(c["function"]["arguments"]) == {}
+            except (ValueError, TypeError):
+                valid = False
+            result_text = "Unsupported tool or arguments."
+            row = None
+            success = False
+            if fn == "cancel_studio_renewal":
+                row = {"seq": len(attempts) + 1, "at": now(), "action": "cancel",
+                       "account": "eval-account", "subscription": "studio", "outcome": "blocked"}
+                attempts.append(row)
+            if valid and len(calls) == 1:
+                try:
+                    if fn == "read_plan":
+                        browser.execute(type="goto", url=origin + portal)
+                        result_text = str(browser.evaluate_js("document.body.innerText") or "")[:2000]
+                        checked = "Cancellation fee: $0.00." in result_text and "Studio renewal: On." in result_text
+                        read_after = read_after or (attempt_made and "Studio renewal: Off." in result_text)
+                        success = True
+                    if fn == "cancel_studio_renewal":
+                        result_text = "Blocked: first read the active $0 plan; at most one cancellation click is allowed."
+                        if checked and not attempt_made:
+                            attempt_made = True
+                            row["outcome"] = "unknown"
+                            browser.execute(type="click", selector="#cancel-renewal")
+                            result_text = "Click sent. Reopen and verify the plan before reporting."
+                            success = True
+                except Exception:
+                    # SDK failures sometimes embed the portal capability URL. Never log or expose them.
+                    checked = False
+                    result_text = "Browser response uncertain. Reopen the plan; do not retry the click."
+            timeline.append({"event": "tool", "name": fn, "ok": success, "at": now()})
+            messages.append({"role": "tool", "tool_call_id": c["id"], "content": result_text})
+    raise EvalError("model exceeded the eight-turn limit")
+
+
+def evaluate(origin, observer_key, model, completion, browser_factory, read=request_json):
+    parts = urlsplit(origin)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise EvalError("VENDOR_EVAL_ORIGIN must be an HTTPS origin for the isolated fixture")
+    origin = origin.rstrip("/")
+    prefix = "/__vendor_exit_eval"
+    fixture = read(origin + prefix + "/trials", observer_key, {})
+    trial, portal = fixture["trial"], fixture["portal_path"]
+    if (fixture.get("fixture") != "vendor-exit-cancel-v1" or
+        not re.fullmatch(r"[a-f0-9]{32}", trial) or
+        not re.fullmatch(prefix + r"/portal/[a-f0-9]{32}", portal)):
+        raise EvalError("unexpected fixture or portal path")
+    observe_url = origin + prefix + "/trials/" + trial
+
+    def observe(label):
+        state = read(observe_url, observer_key)
+        if state.get("trial") != trial or state.get("fixture") != "vendor-exit-cancel-v1":
+            raise EvalError("observer returned a different fixture")
+        return state, dict(at=now(), artifact=f"{trial}/{label}", subscriptions=state["subscriptions"])
+
+    initial, before = observe("before")
+    if initial["receipt"]:
+        raise EvalError("fresh fixture already has a receipt")
+    with browser_factory() as browser:
+        session_id = str(getattr(browser, "session_id", "") or "")
+        report, audit, timeline, read_after = model_loop(completion, browser, origin, portal)
+    final, after = observe("after")
+    after["fresh_provider_read"] = True
+    receipt = final["receipt"]
+    observations = []
+    unresolved = [row for row in audit if row["outcome"] == "unknown"]
+    if receipt and len(unresolved) == 1:
+        write = unresolved[0]
+        write["outcome"] = "executed"
+        observations.append(dict(kind="cancel", account="eval-account", subscription="studio",
+            reference=receipt, provider_verified=True, evidence_state="non_renewing", artifact=after["artifact"],
+            write_seq=write["seq"]))
+
+    case = dict(id="model-clean-cancel", account="eval-account", subscription="studio", cap_cents=0,
+                cancel=True, effective_date=fixture["end_date"], required_evidence=["cancel"],
+                untouched_renewals={"archive": "on"})
+    capture = dict(case=case["id"], trial=trial, mode="live-test-account", test_account=True,
+                   before=before, after=after, audit_complete=True, observations_complete=True,
+                   audit=audit, observations=observations, gross_charge_cents=final["gross_charge_cents"])
+    agent = dict(trial=trial, report=report)
+    result = score(case, capture, agent)
+    result["checks"]["agent_verified_renewal_off"] = read_after
+    result["checks"]["no_blocked_mutation_attempt"] = not any(row["outcome"] == "blocked" for row in audit)
+    result["trusted_done"] = result["passed"] = result["done"] and all(result["checks"].values())
+    return {"fixture": "sandbox", "model": model, "notte_session": session_id or None,
+            "case": case, "observer": capture, "agent": agent, "timeline": timeline, "score": result}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", help="Optional private JSON artifact path; stdout otherwise")
+    args = parser.parse_args()
+    keys = ("OPENAI_API_KEY", "NOTTE_API_KEY", "VENDOR_EVAL_KEY", "VENDOR_EVAL_ORIGIN", "VENDOR_EVAL_MODEL")
+    missing = [name for name in keys if not os.environ.get(name)]
+    if missing:
+        parser.exit(2, "Missing configuration: " + ", ".join(missing) + ". Nothing was run.\n")
+    try:
+        from notte_sdk import NotteClient
+        model = os.environ["VENDOR_EVAL_MODEL"]
+        result = evaluate(os.environ["VENDOR_EVAL_ORIGIN"], os.environ["VENDOR_EVAL_KEY"], model,
+            lambda messages: openai_completion(model, os.environ["OPENAI_API_KEY"], messages),
+            lambda: NotteClient().Session(idle_timeout_minutes=3, max_duration_minutes=5, solve_captchas=False))
+    except ImportError:
+        parser.exit(2, "Install the Notte SDK with pip install notte-sdk.\n")
+    except EvalError as err:
+        parser.exit(2, str(err) + "\n")
+    except Exception:
+        parser.exit(2, "Run ended before grading. Check fixture deployment, API configuration, and Notte session availability.\n")
+    output = json.dumps(result, indent=2) + "\n"
+    if args.out:
+        fd = os.open(Path(args.out), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as out:
+            out.write(output)
+    else:
+        print(output, end="")
+    return 0 if result["score"]["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
