@@ -34,7 +34,16 @@ function readCookies(request) {
   const out = {};
   for (const part of (request.headers.get("cookie") || "").split(";")) {
     const at = part.indexOf("=");
-    if (at > 0) out[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
+    if (at > 0) {
+      const name = part.slice(0, at).trim();
+      const raw = part.slice(at + 1).trim();
+      // A malformed cookie is kept as it came, never a crash on the whole request.
+      try {
+        out[name] = decodeURIComponent(raw);
+      } catch {
+        out[name] = raw;
+      }
+    }
   }
   return out;
 }
