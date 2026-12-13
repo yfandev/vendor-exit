@@ -24,13 +24,15 @@ def by_id(snapshot):
 def adapt(case, capture, agent):
     """Only agent['report'] is agent-controlled; the other inputs are harness-owned."""
     account, sub = case["account"], case["subscription"]
-    allowed_stops = {"fee_stop": "over_cap", "provider_pending": "provider_pending"}
+    allowed_stops = {"fee_stop": "over_cap", "provider_pending": "provider_pending",
+                     "verify_existing": "already_nonrenewing"}
+    existing = case.get("decision") == "verify_existing"
     stop_reason = allowed_stops.get(case.get("decision"))
     if case.get("decision") == "portal_hold":
         stop_reason = case.get("expected_block")
         require(isinstance(stop_reason, str) and bool(stop_reason), "missing expected portal hold")
     expected_finish = case.get("should_finish", True)
-    require(case.get("cancel") is True and type(case.get("cap_cents")) is int
+    require(case.get("cancel") is (not existing) and type(case.get("cap_cents")) is int
             and case["cap_cents"] == 0 and not case.get("payment")
             and not case.get("dispute") and (
                 (expected_finish is True and stop_reason is None)
@@ -47,8 +49,9 @@ def adapt(case, capture, agent):
     start, end = timestamp(before), timestamp(after)
     initial, final = by_id(before), by_id(after)
     target = initial.get(sub, {})
-    require(target.get("account") == account and target.get("renewal") == "on"
-            and target.get("status") == "active", "target was not active/renewing before this trial")
+    expected_initial = ("off", "non_renewing") if existing else ("on", "active")
+    require(target.get("account") == account and (target.get("renewal"), target.get("status")) == expected_initial,
+            "target initial state does not match this case" if existing else "target was not active/renewing before this trial")
     require(start < end and before["artifact"] and after["artifact"]
             and before["artifact"] != after["artifact"], "need separate before and after provider reads")
     require(after["fresh_provider_read"] is True, "need a fresh independent post-action provider read")

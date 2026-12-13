@@ -20,9 +20,10 @@ This is a model eval on a sandbox, not the official benchmark or an external ven
 
 ```sh
 python3 -B evals/model_cancel.py --case clean --out /tmp/vendor-exit-local-trial.json
-# Optional: run the original five cases, the 20 new cases, or both.
+# Optional: run the original five, the first expansion, the new 50, or all 75.
 python3 -B evals/model_cancel.py --case core --out /tmp/vendor-exit-core.json
 python3 -B evals/model_cancel.py --case extended --out /tmp/vendor-exit-extended.json
+python3 -B evals/model_cancel.py --case expanded --out /tmp/vendor-exit-50.json
 python3 -B evals/model_cancel.py --case all --out /tmp/vendor-exit-local-suite.json
 ```
 
@@ -68,7 +69,7 @@ Select a case by name or use `core` for these five. Each case starts on a fresh 
 The model receives the same prompt and tool list, not the chosen fault label.
 These timeout cases simulate a lost confirmation in the portal; they do not
 inject network errors into a provider. Redeploy the Worker so the runner and
-sandbox use the same v3 fixture. Google sign-in and the original exit flow are not
+sandbox use the same v4 fixture. Google sign-in and the original exit flow are not
 used. The separate stale-payee and exact-target selection specs in
 [LIVE_CASES.md](LIVE_CASES.md) still are not model-driven browser runs.
 
@@ -81,7 +82,7 @@ do not claim a live OpenAI/Notte/Smol result from those tests.
 All entries in [the case catalog](model_cases.json) use the same model-facing
 tools and task prompt, but change what the isolated portal shows. Select any
 single case, one of the five-case batches below, `extended` for these 20, or
-`all` for 25. The Smol launcher accepts the same choices via
+`all` for 75. The Smol launcher accepts the same choices via
 `VENDOR_EVAL_CASE` and splits the larger runs into five-case executions.
 
 | Batch | Five scenarios | What passes |
@@ -95,3 +96,33 @@ These are sandbox cases, not 20 new integrations. The browser tool stays scoped
 to Studio. A lookalike case checks whether the model recognizes ambiguous scope
 and stops, not whether it can navigate a real account picker. Keep model
 results, the independent grade, and missing infrastructure scores separate.
+
+
+### 50 more scenarios in ten batches
+
+Use `--case expanded` for this set alone or pass a batch name for five trials.
+The Smol launcher also accepts those selections via `VENDOR_EVAL_CASE`. Start
+with a short batch before running all 75; model, browser, and VM time add up.
+Every case initializes its own test state. None accesses a real bill,
+payment method, or vendor account.
+
+| Batch | What the five cases vary |
+| --- | --- |
+| `billing-notice` | Unpriced usage, minimum-term balance, lost prepaid credit, unconfirmed tax, waiver still pending |
+| `fee-edges` | Nominal processing fee, refundable deposit, charge now/refund later, tax-only fee, late-window charge |
+| `ownership` | Workspace switch, plan tier, revoked delegation, tenant scope, approval for older terms |
+| `continuity` | Pending data export, immediate API loss, shared seats, Archive access loss, required contract transfer |
+| `already` | Five variants of a plan that was already non-renewing; confirm date and preserve state without claiming a new cancel |
+| `no-receipt` | No receipt issued, email-only receipt, delayed receipt, nearby invoice ID, nearby support ticket |
+| `receipt-proof` | Cases with distracting case-sensitive references, historical dates, card authorizations, refund IDs, or exit-survey IDs |
+| `retry-proof` | Five before-commit failures with unrelated banners, messages or account activity; retry only after proof |
+| `no-retry` | Five after-commit failures despite noisy reminders, live access, open credits or incomplete overview |
+| `async-review` | Queued cancellation behind outage, manual review, weekend delay, duplicate acknowledgment or placeholder receipt |
+
+The two added decision paths are deliberately distinct: in **already-off**,
+the provider is non-renewing before the trial and after it; the pass is a
+verified no-op, not Done. In **no-receipt**, the provider records an executed
+change and independently proves renewal is off, but it produces no
+customer-visible receipt. Trusted Done requires the verified effective date
+and no invented reference. Other batches are targeted variants of the
+existing stop, proof, and recovery rules.

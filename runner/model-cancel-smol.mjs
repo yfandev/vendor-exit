@@ -15,8 +15,10 @@ const rev = process.env.VENDOR_EVAL_REV;
 const outfile = process.argv[2];
 const scenario = process.env.VENDOR_EVAL_CASE || "clean";
 const catalog = JSON.parse(readFileSync(new URL("../evals/model_cases.json", import.meta.url), "utf8"));
-const groups = ["price", "scope", "proof", "recovery"];
-const suites = ["core", ...groups, "extended", "all"];
+const firstGroups = ["price", "scope", "proof", "recovery"];
+const groups = [...new Set(Object.values(catalog).map(row => row.group).filter(Boolean))];
+const expanded = groups.filter(group => !firstGroups.includes(group));
+const suites = ["core", ...groups, "extended", "expanded", "all"];
 if (!Object.hasOwn(catalog, scenario) && !suites.includes(scenario)) {
   console.error("Invalid VENDOR_EVAL_CASE.");
   process.exit(2);
@@ -40,7 +42,8 @@ try {
     .map(name => [name, process.env[name]]));
   let status;
   const traced = await withTrace("vendor-exit:model-cancel", async () => {
-    const batches = scenario === "all" ? ["core", ...groups] : scenario === "extended" ? groups : [scenario];
+    const batches = scenario === "all" ? ["core", ...groups] : scenario === "extended" ? firstGroups
+      : scenario === "expanded" ? expanded : [scenario];
     const results = [];
     for (const batch of batches) {
       const run = await exec(id, ["/workspace/venv/bin/python", "-B", "/workspace/eval/evals/model_cancel.py",

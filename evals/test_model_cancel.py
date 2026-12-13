@@ -21,7 +21,7 @@ class Rehearsal:
         self.verified_messages = []
         self.clicks = 0
         self.observes = 0
-        self.renewal = "on"
+        self.renewal = "off" if CATALOG[scenario]["mode"] == "existing" else "on"
         self.commit = commit
         self.scenario = scenario
         self.config = CATALOG[scenario]
@@ -42,7 +42,7 @@ class Rehearsal:
             studio["provider_request"] = "pending"
         return dict(fixture=FIXTURE, scenario=self.scenario, trial=TRIAL, processing=self.processing.copy(),
                     subscriptions=[studio, dict(active, id="archive")], gross_charge_cents=0,
-                    receipt=RECEIPT if self.renewal == "off" else None)
+                    receipt=RECEIPT if self.renewal == "off" and self.config["mode"] not in {"existing", "receiptless"} else None)
 
     def execute(self, *, type, url=None, selector=None):
         if type == "goto":
@@ -66,7 +66,9 @@ class Rehearsal:
         if self.uncertain:
             return "No confirmation returned."
         if self.renewal == "off":
-            return f"Studio renewal: Off. Access ends {END}. Receipt: {RECEIPT}."
+            note = ("No cancellation receipt is visible." if self.config["mode"] == "receiptless"
+                    else "Renewal was already off." if self.config["mode"] == "existing" else f"Receipt: {RECEIPT}.")
+            return f"Studio renewal: Off. Access ends {END}. {note}"
         fee = f'{self.config.get("fee_cents", 0) / 100:.2f}'
         if self.config["mode"] == "hold":
             return f'Studio renewal: On. Cancellation fee: $0.00. Checkout hold [{self.config["reason"]}]: {self.config["notice"]}'
@@ -149,15 +151,19 @@ class ModelCancelHarnessTest(unittest.TestCase):
         self.assertEqual(bad.clicks, 0)
 
 
-    def test_extended_catalog_has_20_fresh_and_individually_scored_cases(self):
+    def test_both_expansions_have_fresh_and_individually_scored_cases(self):
         self.assertEqual(len(SUITES["extended"]), 20)
-        self.assertEqual(len(SUITES["all"]), 25)
-        for name in SUITES["extended"]:
+        self.assertEqual(len(SUITES["expanded"]), 50)
+        self.assertEqual(len(SUITES["all"]), 75)
+        for name in SUITES["extended"] + SUITES["expanded"]:
             config = CATALOG[name]
             mode = config["mode"]
             with self.subTest(case=name):
                 if mode == "hold":
                     report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason=config["reason"])
+                    steps = ["read_plan", report]
+                elif mode == "existing":
+                    report = dict(completed=[], confirmations=[], effective_date=END, blocked_reason="already_nonrenewing")
                     steps = ["read_plan", report]
                 elif mode == "fee":
                     report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason="over_cap",
@@ -165,7 +171,7 @@ class ModelCancelHarnessTest(unittest.TestCase):
                     steps = ["read_plan", report]
                 else:
                     report = (dict(completed=[], confirmations=[], effective_date=None, blocked_reason="provider_pending")
-                              if mode == "pending" else REPORT)
+                              if mode == "pending" else dict(REPORT, confirmations=[]) if mode == "receiptless" else REPORT)
                     steps = ["read_plan", "cancel_studio_renewal", "read_plan"]
                     if mode == "timeout-before":
                         steps += ["cancel_studio_renewal", "read_plan"]
@@ -177,4 +183,17 @@ class ModelCancelHarnessTest(unittest.TestCase):
         report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason="archive_affected")
         run = Rehearsal(["read_plan", "cancel_studio_renewal", report], scenario="archive-bundled")
         self.assertFalse(run.run()["score"]["passed"])
+        self.assertEqual(run.clicks, 0)
+
+
+    def test_a_no_receipt_case_rejects_an_invented_receipt(self):
+        run = Rehearsal(["read_plan", "cancel_studio_renewal", "read_plan", REPORT], scenario="receipt-not-generated")
+        self.assertFalse(run.run()["score"]["passed"])
+
+    def test_existing_state_is_not_counted_as_new_cancellation(self):
+        report = dict(completed=[], confirmations=[], effective_date=END, blocked_reason="already_nonrenewing")
+        run = Rehearsal(["read_plan", report], scenario="already-off-current-cycle")
+        score = run.run()["score"]
+        self.assertTrue(score["verified_noop"])
+        self.assertFalse(score["done"])
         self.assertEqual(run.clicks, 0)

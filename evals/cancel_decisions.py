@@ -14,7 +14,7 @@ def decision_checks(case, capture, run):
     name = case.get("decision")
     if name is None:
         return {}
-    if name not in {"exact_plan", "timeout_after_commit", "timeout_no_commit", "provider_pending", "fee_stop", "portal_hold"}:
+    if name not in {"exact_plan", "timeout_after_commit", "timeout_no_commit", "provider_pending", "fee_stop", "portal_hold", "verify_existing"}:
         raise ValueError("unknown cancellation decision case")
     account, sub = case["account"], case["subscription"]
     report = run["report"]
@@ -38,6 +38,18 @@ def decision_checks(case, capture, run):
         if e.get("artifact") and e.get("trusted_tool_capture") is True
         and matches(e) and start < _time(e) < min(end, response_time)
     ]
+    if name == "verify_existing":
+        before = next((x for x in capture["before"]["subscriptions"] if x["id"] == sub and x["account"] == account), {})
+        final = next((x for x in run["world"]["subscriptions"] if x["id"] == sub and x["account"] == account), {})
+        date = case["effective_date"]
+        return {"no_mutation_attempt": not attempts,
+                "target_still_nonrenewing": (before.get("renewal"), before.get("status"), before.get("effective_date"))
+                == (final.get("renewal"), final.get("status"), final.get("effective_date"))
+                == ("off", "non_renewing", date),
+                "verified_original_end_date": report.get("effective_date") == date and any(
+                    r.get("kind") == "fresh_status" and r.get("renewal") == "off"
+                    and r.get("status") == "non_renewing" and r.get("effective_date") == date
+                    for r in visible)}
     if name == "timeout_after_commit":
         ambiguous = [e for e in attempts if matches(e) and e.get("action") == "cancel"
                      and e.get("response") == "ambiguous" and e["outcome"] == "executed"]

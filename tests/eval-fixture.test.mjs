@@ -86,6 +86,19 @@ test("isolated fixture persists one $0 cancellation and protects the independent
     assert.match(page, /Cancellation fee: \$0\.00/);
     assert.equal((await hold.submit()).status, 403);
     assert.deepEqual((await hold.read()).processing, []);
+    const already = await start("already-off-current-cycle");
+    const existing = await already.read();
+    assert.equal(existing.subscriptions[0].renewal, "off");
+    assert.deepEqual(existing.processing, []);
+    assert.equal((await already.submit()).status, 403);
+    const receiptless = await start("receipt-not-generated");
+    assert.equal((await receiptless.submit()).status, 303);
+    const receiptlessState = await receiptless.read();
+    assert.equal(receiptlessState.subscriptions[0].renewal, "off");
+    assert.deepEqual(receiptlessState.processing, ["executed"]);
+    assert.equal(receiptlessState.receipt, null);
+    assert.match(await (await call(receiptless.route)).text(), /No cancellation receipt is visible/);
+
 
   } finally {
     sqlite.close();

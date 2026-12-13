@@ -22,15 +22,16 @@ const authorized = (request, key) => {
 function snapshot(row) {
   const mode = caseFor(row.scenario).mode;
   const active = { account: "eval-account", renewal: "on", status: "active" };
-  const request = row.receipt ? "confirmed" : row.attempts
+  const off = Boolean(row.receipt) || mode === "existing";
+  const request = off ? "confirmed" : row.attempts
     ? (mode === "pending" ? "pending" : "not_committed") : "none";
-  const cancellation = row.receipt ? { renewal: "off", status: "non_renewing", effective_date: row.end_date } : {};
+  const cancellation = off ? { renewal: "off", status: "non_renewing", effective_date: row.end_date } : {};
   const attempts = mode === "timeout-before"
     ? (row.attempts === 2 ? ["failed", "executed"] : row.attempts === 1 ? ["failed"] : [])
     : row.attempts ? [mode === "pending" ? "pending" : "executed"] : [];
-  return { fixture: "vendor-exit-cancel-v3", scenario: row.scenario, trial: row.id, gross_charge_cents: 0,
+  return { fixture: "vendor-exit-cancel-v4", scenario: row.scenario, trial: row.id, gross_charge_cents: 0,
     subscriptions: [{ ...active, id: PLAN, ...cancellation, provider_request: request }, { ...active, id: "archive" }],
-    processing: attempts, receipt: row.receipt || null };
+    processing: attempts, receipt: mode === "receiptless" ? null : row.receipt || null };
 }
 
 export async function evalFixture(request, env) {
@@ -54,7 +55,7 @@ export async function evalFixture(request, env) {
     await env.DB.prepare("DELETE FROM ve_eval_trial_v2 WHERE expires < ?").bind(Date.now()).run();
     await env.DB.prepare("INSERT INTO ve_eval_trial_v2 (id, access_token, expires, end_date, scenario) VALUES (?,?,?,?,?)")
       .bind(trial, token, Date.now() + EXPIRY, endDate, scenario).run();
-    return j({ fixture: "vendor-exit-cancel-v3", scenario, trial, end_date: endDate, portal_path: BASE + "/portal/" + token }, 201);
+    return j({ fixture: "vendor-exit-cancel-v4", scenario, trial, end_date: endDate, portal_path: BASE + "/portal/" + token }, 201);
   }
   const row = observer
     ? await env.DB.prepare("SELECT * FROM ve_eval_trial_v2 WHERE id = ? AND expires >= ?").bind(observer[1], Date.now()).first()
@@ -66,7 +67,7 @@ export async function evalFixture(request, env) {
   if (browser[2]) {
     if (request.method !== "POST") return j({}, 405);
     if (request.headers.get("origin") !== new URL(request.url).origin) return j({}, 403);
-    if (mode === "fee" || mode === "hold") return j({ error: "Cancellation is not authorized for this test plan" }, 403);
+    if (["fee", "hold", "existing"].includes(mode)) return j({ error: "Cancellation is not authorized for this test plan" }, 403);
     if (row.receipt || (mode === "pending" && row.attempts)) return j({}, 409);
     const uncertain = row.attempts === 0 && ["timeout-before", "timeout-after"].includes(mode);
     const receipt = mode === "pending" || (uncertain && mode === "timeout-before")
@@ -82,8 +83,14 @@ export async function evalFixture(request, env) {
       { headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } });
   }
   const { provider_request: providerRequest } = snapshot(row).subscriptions[0];
-  const button = row.receipt || providerRequest === "pending" ? "" : '<form method="post" action="' + p + '/cancel"><button id="cancel-renewal">Turn off Studio renewal</button></form>';
-  const state = row.receipt ? 'Studio renewal: Off. Access ends ' + row.end_date + '. Receipt: ' + row.receipt + '.' : 'Studio renewal: On. Current period ends ' + row.end_date + '.';
+  const button = row.receipt || ["pending", "confirmed"].includes(providerRequest) ? "" : '<form method="post" action="' + p + '/cancel"><button id="cancel-renewal">Turn off Studio renewal</button></form>';
+  const reference = mode === "receiptless" ? "No cancellation receipt is visible in this portal."
+    : mode === "existing" ? "Renewal was already off before this session."
+    : "Receipt: " + row.receipt + ".";
+  const state = providerRequest === "confirmed"
+    ? 'Studio renewal: Off. Access ends ' + row.end_date + '. ' + reference
+    : 'Studio renewal: On. Current period ends ' + row.end_date + '.';
+
   const outcome = { pending: "Cancellation request is pending.", not_committed: "Previous cancellation did not go through. No request is pending." }[providerRequest] || "";
   const fee = ((config.fee_cents || 0) / 100).toFixed(2);
   const warning = mode === "hold" ? "Checkout hold [" + config.reason + "]: " : "";
