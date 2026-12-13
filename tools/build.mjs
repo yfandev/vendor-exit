@@ -1,7 +1,10 @@
-// Build the public folder: app + engine, with imports rewritten for the root.
-// The output runs on a static host with no Node server.
+// Build the deploy folder.
+//   public/           the static page and the engine
+//   public/worker.js  the bundled Worker: sign-in, API and D1
+//   manifest.json     what Sites deploys
 
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("../public/", import.meta.url);
@@ -11,19 +14,41 @@ await mkdir(out, { recursive: true });
 await cp(new URL("../app/", import.meta.url), out, { recursive: true });
 await cp(new URL("../engine/", import.meta.url), new URL("../public/engine/", import.meta.url), { recursive: true });
 
+// The host redirects folder index files, so the agent page is one file.
+await rename(new URL("../public/agent/index.html", import.meta.url), new URL("../public/agent.html", import.meta.url));
+
 const ui = await readFile(new URL("../public/ui.js", import.meta.url), "utf8");
 await writeFile(new URL("../public/ui.js", import.meta.url), ui.replace("../engine/api.js", "./engine/api.js"));
 
-await writeFile(
-  new URL("../public/worker.js", import.meta.url),
-  `export default {
-  async fetch(request, env) {
-    return env.ASSETS.fetch(request);
-  },
-};
-`,
+execFileSync(
+  "npx",
+  ["--yes", "esbuild", "worker/index.mjs", "--bundle", "--format=esm", "--platform=neutral", "--target=es2022", "--outfile=public/worker.js"],
+  { cwd: new URL("../", import.meta.url), stdio: "inherit" },
 );
 
-const files = ["index.html", "styles.css", "ui.js", "engine/api.js", "engine/world.js", "engine/scenarios.js", "engine/stops.js", "engine/rules.js", "engine/agent.js", "engine/grader.js", "engine/learn.js"];
-console.log(`built ${files.length} files into public/`);
+await writeFile(
+  new URL("../manifest.json", import.meta.url),
+  JSON.stringify(
+    {
+      entrypoint: "worker.js",
+      compatibilityDate: "2026-12-01",
+      modules: [{ name: "worker.js", type: "esm", path: "public/worker.js" }],
+      assetsDirectory: "public",
+      spa: false,
+    },
+    null,
+    2,
+  ) + "\n",
+);
+
+const files = [
+  "index.html",
+  "styles.css",
+  "ui.js",
+  "agent.html",
+  "agent/agent.js",
+  "agent/agent.css",
+  "worker.js",
+];
+console.log(`built into public/: ${files.join(", ")}`);
 void root;

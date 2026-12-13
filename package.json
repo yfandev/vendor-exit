@@ -13,6 +13,7 @@
     "stack": "node runner/run.mjs --stack"
   },
   "dependencies": {
+    "@freebuff/auth": "^0.1.0",
     "@traceroot-ai/traceroot": "0.8.3"
   }
 }

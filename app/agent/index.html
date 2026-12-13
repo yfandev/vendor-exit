@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your agent · Vendor Exit</title>
+    <link rel="stylesheet" href="agent/agent.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="back" href="/">Vendor Exit</a>
+      <span id="who" class="who"></span>
+      <form id="signout" method="post" action="/auth/freebuff/signout" hidden>
+        <button class="link" type="submit">Sign out</button>
+      </form>
+    </header>
+
+    <main id="gate" class="gate" hidden>
+      <h1>Your own agent</h1>
+      <p>Each person gets one agent. It keeps its own safety stops and its own runs.</p>
+      <a class="primary" href="/auth/freebuff/signin?returnTo=/agent">Sign in with Freebuff</a>
+    </main>
+
+    <main id="app" hidden>
+      <section class="card agent-card">
+        <div>
+          <h1 id="agent-name">Agent</h1>
+          <p id="agent-meta" class="meta"></p>
+        </div>
+        <div class="counts">
+          <span id="stop-count" class="big"></span>
+          <span class="small-label">stops on your agent</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>What do you want to end?</h2>
+        <form id="exit-form">
+          <textarea id="exit-text" rows="2" maxlength="400">End our contract with Hatchwork and pay what we owe.</textarea>
+          <div class="row">
+            <button class="primary" type="submit" id="start">Start the exit</button>
+            <span id="start-status" class="meta"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="grid">
+        <div class="card">
+          <h2>Your agent, step by step</h2>
+          <div id="steps" class="steps"><p class="meta">No run yet. Start the exit above.</p></div>
+          <div id="decision" class="decision" hidden>
+            <p id="ask" class="ask"></p>
+            <button class="primary" id="approve" type="button">Yes, pay it</button>
+            <button class="ghost" id="decline" type="button">No, stop</button>
+          </div>
+          <div id="verdict" class="verdict"></div>
+        </div>
+
+        <div class="card">
+          <h2>This agent's stops</h2>
+          <ul id="stops" class="stops"></ul>
+          <p class="meta">Stops are code. The agent cannot argue with one.</p>
+        </div>
+      </section>
+
+      <section class="card" id="proposals-card" hidden>
+        <h2>Stops this agent can learn</h2>
+        <p class="meta">Keep a stop and this agent uses it on every later run. Other people's agents do not get it.</p>
+        <ul id="proposals" class="proposals"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Runs on this agent</h2>
+        <ul id="history" class="history"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="agent/agent.js"></script>
+  </body>
+</html>
