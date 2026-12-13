@@ -87,7 +87,7 @@ async function githubStart(request, env) {
   const target = new URL("https://github.com/login/oauth/authorize");
   target.searchParams.set("client_id", clientId(env));
   target.searchParams.set("redirect_uri", `${siteOrigin(env)}/auth/github/callback`);
-  target.searchParams.set("scope", "read:user");
+  // Omit scope so GitHub grants public profile only (id, login, name) without private-profile warning.
   target.searchParams.set("state", state);
   return redirect(target.href, [
     cookie(STATE_COOKIE, state, 600),
