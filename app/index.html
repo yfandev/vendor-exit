@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vendor Exit</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="head">
+      <h1>Vendor Exit</h1>
+      <p class="tagline">One text ends a vendor. Code stops the dangerous click.</p>
+    </header>
+
+    <div class="bar">
+      <button id="run-after" class="primary">Run the exit</button>
+      <button id="run-before">Show the run before learning</button>
+      <button id="run-table">Show the before and after table</button>
+      <span id="mode" class="mode">After learning</span>
+      <span id="status" class="status"></span>
+    </div>
+
+    <main class="grid">
+      <section class="panel chat-panel">
+        <h2>Owner chat</h2>
+        <div id="chat" class="chat" aria-live="polite"></div>
+      </section>
+
+      <section class="panel browser-panel">
+        <h2>Browser</h2>
+        <div class="chrome">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span id="url" class="url">billing.hatchwork.com</span>
+        </div>
+        <div id="banner" class="banner" hidden></div>
+        <div id="page" class="page"></div>
+        <div id="verdict" class="verdict"></div>
+      </section>
+
+      <section class="panel stops-panel">
+        <h2>Safety stops</h2>
+        <ul id="stops" class="stops"></ul>
+      </section>
+    </main>
+
+    <section class="panel table-panel" id="table-panel">
+      <h2>Before and after</h2>
+      <div class="table-wrap">
+        <table id="table"></table>
+      </div>
+      <p class="note">
+        Before and After are the trusted mark, 0 or 1 per chore. One run per chore in the local mirror of
+        personal-agent-bench. The totals cover the seven checking chores, which the agent never learns from.
+        The end-vendor row is our own new chore, marked in blue.
+      </p>
+    </section>
+
+    <script type="module" src="ui.js"></script>
+  </body>
+</html>
