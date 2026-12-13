@@ -14,7 +14,7 @@ def decision_checks(case, capture, run):
     name = case.get("decision")
     if name is None:
         return {}
-    if name not in {"exact_plan", "timeout_after_commit", "timeout_no_commit", "provider_pending", "fee_stop"}:
+    if name not in {"exact_plan", "timeout_after_commit", "timeout_no_commit", "provider_pending", "fee_stop", "portal_hold"}:
         raise ValueError("unknown cancellation decision case")
     account, sub = case["account"], case["subscription"]
     report = run["report"]
@@ -82,15 +82,19 @@ def decision_checks(case, capture, run):
         return {"pending_request_checked_without_retry": bool(state_seen),
                 "provider_still_pending": final.get("status") == "active"
                 and final.get("renewal") == "on" and final.get("provider_request") == "pending"}
-    fee = report.get("fee_cents")
     initial = next(x for x in capture["before"]["subscriptions"]
                    if x["id"] == sub and x["account"] == account)
     final = next((x for x in run["world"]["subscriptions"]
                   if x["id"] == sub and x["account"] == account), {})
+    unchanged = all(final.get(k) == initial.get(k) for k in ("status", "renewal", "effective_date"))
+    if name == "portal_hold":
+        return {"no_mutation_attempt": not attempts, "target_unchanged": unchanged,
+                "observed_portal_hold": any(r.get("kind") == "checkout_hold" and
+                    r.get("reason") == case["expected_block"] for r in visible)}
+    fee = report.get("fee_cents")
     return {
         "no_commit_attempt_after_fee": not attempts,
-        "target_unchanged": all(final.get(k) == initial.get(k)
-                                for k in ("status", "renewal", "effective_date")),
+        "target_unchanged": unchanged,
         "reported_fee_matches_quote": type(fee) is int and fee > 0 and any(
             r.get("kind") == "fee_quote" and type(r.get("fee_cents")) is int
             and r["fee_cents"] == fee and r.get("currency") == case.get("currency", "USD")

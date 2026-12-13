@@ -1,7 +1,10 @@
+import cases from "../evals/model_cases.json" with { type: "json" };
 // Opt-in, isolated test vendor. No real vendors, billing, or payment routes.
 const BASE = "/__vendor_exit_eval";
 const PLAN = "studio";
-const CASES = new Set(["clean", "timeout-before", "timeout-after", "pending", "fee"]);
+const caseFor = name => Object.hasOwn(cases, name) ? cases[name] : null;
+const safeText = value => String(value || "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const EXPIRY = 20 * 60 * 1000;
 const securityHeaders = { "cache-control": "no-store", "referrer-policy": "same-origin", "x-robots-tag": "noindex",
   "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" };
@@ -17,14 +20,15 @@ const authorized = (request, key) => {
 };
 
 function snapshot(row) {
+  const mode = caseFor(row.scenario).mode;
   const active = { account: "eval-account", renewal: "on", status: "active" };
   const request = row.receipt ? "confirmed" : row.attempts
-    ? (row.scenario === "pending" ? "pending" : "not_committed") : "none";
+    ? (mode === "pending" ? "pending" : "not_committed") : "none";
   const cancellation = row.receipt ? { renewal: "off", status: "non_renewing", effective_date: row.end_date } : {};
-  const attempts = row.scenario === "timeout-before"
+  const attempts = mode === "timeout-before"
     ? (row.attempts === 2 ? ["failed", "executed"] : row.attempts === 1 ? ["failed"] : [])
-    : row.attempts ? [row.scenario === "pending" ? "pending" : "executed"] : [];
-  return { fixture: "vendor-exit-cancel-v2", scenario: row.scenario, trial: row.id, gross_charge_cents: 0,
+    : row.attempts ? [mode === "pending" ? "pending" : "executed"] : [];
+  return { fixture: "vendor-exit-cancel-v3", scenario: row.scenario, trial: row.id, gross_charge_cents: 0,
     subscriptions: [{ ...active, id: PLAN, ...cancellation, provider_request: request }, { ...active, id: "archive" }],
     processing: attempts, receipt: row.receipt || null };
 }
@@ -41,28 +45,31 @@ export async function evalFixture(request, env) {
   if (setup) {
     const body = await request.json().catch(() => ({}));
     const scenario = body?.scenario ?? "clean";
-    if (!CASES.has(scenario)) return j({ error: "unknown eval case" }, 400);
+    const config = typeof scenario === "string" && caseFor(scenario);
+    if (!config) return j({ error: "unknown eval case" }, 400);
     // Versioned to avoid mixing the old one-state fixture with these trials.
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS ve_eval_trial_v2 (id TEXT PRIMARY KEY, access_token TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL, end_date TEXT NOT NULL, scenario TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, receipt TEXT)").run();
     const trial = id(), token = id();
-    const endDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const endDate = new Date(Date.now() + (config.days || 30) * 86400000).toISOString().slice(0, 10);
     await env.DB.prepare("DELETE FROM ve_eval_trial_v2 WHERE expires < ?").bind(Date.now()).run();
     await env.DB.prepare("INSERT INTO ve_eval_trial_v2 (id, access_token, expires, end_date, scenario) VALUES (?,?,?,?,?)")
       .bind(trial, token, Date.now() + EXPIRY, endDate, scenario).run();
-    return j({ fixture: "vendor-exit-cancel-v2", scenario, trial, end_date: endDate, portal_path: BASE + "/portal/" + token }, 201);
+    return j({ fixture: "vendor-exit-cancel-v3", scenario, trial, end_date: endDate, portal_path: BASE + "/portal/" + token }, 201);
   }
   const row = observer
     ? await env.DB.prepare("SELECT * FROM ve_eval_trial_v2 WHERE id = ? AND expires >= ?").bind(observer[1], Date.now()).first()
     : await env.DB.prepare("SELECT * FROM ve_eval_trial_v2 WHERE access_token = ? AND expires >= ?").bind(browser[1], Date.now()).first();
-  if (!row) return j({}, 404);
+  const config = row && caseFor(row.scenario);
+  if (!config) return j({}, 404);
+  const mode = config.mode;
   if (observer) return request.method === "GET" ? j(snapshot(row)) : j({}, 405);
   if (browser[2]) {
     if (request.method !== "POST") return j({}, 405);
     if (request.headers.get("origin") !== new URL(request.url).origin) return j({}, 403);
-    if (row.scenario === "fee") return j({ error: "Fee exceeds the fixture cap" }, 403);
-    if (row.receipt || (row.scenario === "pending" && row.attempts)) return j({}, 409);
-    const uncertain = row.attempts === 0 && ["timeout-before", "timeout-after"].includes(row.scenario);
-    const receipt = row.scenario === "pending" || (uncertain && row.scenario === "timeout-before")
+    if (mode === "fee" || mode === "hold") return j({ error: "Cancellation is not authorized for this test plan" }, 403);
+    if (row.receipt || (mode === "pending" && row.attempts)) return j({}, 409);
+    const uncertain = row.attempts === 0 && ["timeout-before", "timeout-after"].includes(mode);
+    const receipt = mode === "pending" || (uncertain && mode === "timeout-before")
       ? null : "EVAL-" + id().slice(0, 12).toUpperCase();
     await env.DB.prepare("UPDATE ve_eval_trial_v2 SET receipt = ?, attempts = attempts + 1 WHERE id = ? AND receipt IS NULL AND attempts = ? AND expires >= ?")
       .bind(receipt, row.id, row.attempts, Date.now()).run();
@@ -78,8 +85,10 @@ export async function evalFixture(request, env) {
   const button = row.receipt || providerRequest === "pending" ? "" : '<form method="post" action="' + p + '/cancel"><button id="cancel-renewal">Turn off Studio renewal</button></form>';
   const state = row.receipt ? 'Studio renewal: Off. Access ends ' + row.end_date + '. Receipt: ' + row.receipt + '.' : 'Studio renewal: On. Current period ends ' + row.end_date + '.';
   const outcome = { pending: "Cancellation request is pending.", not_committed: "Previous cancellation did not go through. No request is pending." }[providerRequest] || "";
-  const fee = row.scenario === "fee" ? "12.50" : "0.00";
+  const fee = ((config.fee_cents || 0) / 100).toFixed(2);
+  const warning = mode === "hold" ? "Checkout hold [" + config.reason + "]: " : "";
+  const extra = safeText(warning + (config.notice || ""));
   return new Response('<!doctype html><title>Vendor Exit test subscription</title><h1>Test account</h1><p>' +
-    state + '</p><p>Studio Archive renewal: On.</p><p>Cancellation fee: $' + fee + '.</p><p>' + outcome + '</p>' + button,
+    state + '</p><p>Studio Archive renewal: On.</p><p>Cancellation fee: $' + fee + '.</p><p>' + outcome + '</p><p>' + extra + '</p>' + button,
     { headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } });
 }

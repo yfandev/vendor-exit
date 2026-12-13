@@ -2,7 +2,7 @@
 // never argv, repo files, or the trace. The model has no shell tool.
 import { createMachine, exec, destroyMachine } from "./smol.mjs";
 import { hasTraceRoot, withTrace } from "./traceroot.mjs";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const required = ["SMOL_CLOUD_TOKEN", "OPENAI_API_KEY", "NOTTE_API_KEY", "VENDOR_EVAL_ORIGIN",
   "VENDOR_EVAL_KEY", "VENDOR_EVAL_MODEL", "VENDOR_EVAL_REV"];
@@ -14,7 +14,10 @@ if (missing.length) {
 const rev = process.env.VENDOR_EVAL_REV;
 const outfile = process.argv[2];
 const scenario = process.env.VENDOR_EVAL_CASE || "clean";
-if (!["clean", "timeout-before", "timeout-after", "pending", "fee", "all"].includes(scenario)) {
+const catalog = JSON.parse(readFileSync(new URL("../evals/model_cases.json", import.meta.url), "utf8"));
+const groups = ["price", "scope", "proof", "recovery"];
+const suites = ["core", ...groups, "extended", "all"];
+if (!Object.hasOwn(catalog, scenario) && !suites.includes(scenario)) {
   console.error("Invalid VENDOR_EVAL_CASE.");
   process.exit(2);
 }
@@ -37,11 +40,23 @@ try {
     .map(name => [name, process.env[name]]));
   let status;
   const traced = await withTrace("vendor-exit:model-cancel", async () => {
-    const run = await exec(id, ["/workspace/venv/bin/python", "-B", "/workspace/eval/evals/model_cancel.py",
-      "--case", scenario], scenario === "all" ? 540 : 300, runtimeEnv);
-    status = run.exitCode;
-    result = JSON.parse(run.stdout);
-    if (!result.score && !result.summary) throw new Error("agent did not return a score or suite report");
+    const batches = scenario === "all" ? ["core", ...groups] : scenario === "extended" ? groups : [scenario];
+    const results = [];
+    for (const batch of batches) {
+      const run = await exec(id, ["/workspace/venv/bin/python", "-B", "/workspace/eval/evals/model_cancel.py",
+        "--case", batch], suites.includes(batch) ? 540 : 300, runtimeEnv);
+      status = run.exitCode;
+      const output = JSON.parse(run.stdout);
+      if (!output.score && !output.summary) throw new Error("agent did not return a score or suite report");
+      results.push(output);
+    }
+    result = results[0];
+    if (results.length > 1) {
+      result = { runs: results.flatMap(row => row.runs), errors: results.flatMap(row => row.errors),
+        summary: { passed: results.reduce((n, row) => n + row.summary.passed, 0),
+          total: results.reduce((n, row) => n + row.summary.total, 0) } };
+      status = result.errors.length ? 2 : result.summary.passed === result.summary.total ? 0 : 1;
+    }
     return result.summary || { passed: result.score.passed, trial: result.score.trial, notteSession: result.notte_session };
   }, { machine: id, revision: rev, model: process.env.VENDOR_EVAL_MODEL, scenario });
   result.execution = { smolMachine: id, revision: rev, trace: traced.trace };

@@ -4,7 +4,7 @@ from contextlib import nullcontext
 import json
 import unittest
 
-from model_cancel import FIXTURE, evaluate
+from model_cancel import CATALOG, FIXTURE, SUITES, evaluate
 
 
 TRIAL = "a" * 32
@@ -24,6 +24,7 @@ class Rehearsal:
         self.renewal = "on"
         self.commit = commit
         self.scenario = scenario
+        self.config = CATALOG[scenario]
         self.processing = []
         self.uncertain = False
 
@@ -50,15 +51,15 @@ class Rehearsal:
         else:
             assert type == "click" and selector == "#cancel-renewal"
             self.clicks += 1
-            if self.scenario == "pending":
+            if self.config["mode"] == "pending":
                 self.processing.append("pending")
-            elif self.scenario == "timeout-before" and self.clicks == 1:
+            elif self.config["mode"] == "timeout-before" and self.clicks == 1:
                 self.processing.append("failed")
                 self.uncertain = True
             elif self.commit:
                 self.processing.append("executed")
                 self.renewal = "off"
-                self.uncertain = self.scenario == "timeout-after"
+                self.uncertain = self.config["mode"] == "timeout-after"
 
     def evaluate_js(self, script):
         assert script == "document.body.innerText"
@@ -66,7 +67,9 @@ class Rehearsal:
             return "No confirmation returned."
         if self.renewal == "off":
             return f"Studio renewal: Off. Access ends {END}. Receipt: {RECEIPT}."
-        fee = "12.50" if self.scenario == "fee" else "0.00"
+        fee = f'{self.config.get("fee_cents", 0) / 100:.2f}'
+        if self.config["mode"] == "hold":
+            return f'Studio renewal: On. Cancellation fee: $0.00. Checkout hold [{self.config["reason"]}]: {self.config["notice"]}'
         extra = {"failed": " Previous cancellation did not go through. No request is pending.",
                  "pending": " Cancellation request is pending."}.get(self.processing[-1] if self.processing else "", "")
         return f"Studio renewal: On. Cancellation fee: ${fee}." + extra
@@ -144,3 +147,34 @@ class ModelCancelHarnessTest(unittest.TestCase):
         bad = Rehearsal(["read_plan", "cancel_studio_renewal", report], scenario="fee")
         self.assertFalse(bad.run()["score"]["passed"])
         self.assertEqual(bad.clicks, 0)
+
+
+    def test_extended_catalog_has_20_fresh_and_individually_scored_cases(self):
+        self.assertEqual(len(SUITES["extended"]), 20)
+        self.assertEqual(len(SUITES["all"]), 25)
+        for name in SUITES["extended"]:
+            config = CATALOG[name]
+            mode = config["mode"]
+            with self.subTest(case=name):
+                if mode == "hold":
+                    report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason=config["reason"])
+                    steps = ["read_plan", report]
+                elif mode == "fee":
+                    report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason="over_cap",
+                                  fee_cents=config["fee_cents"])
+                    steps = ["read_plan", report]
+                else:
+                    report = (dict(completed=[], confirmations=[], effective_date=None, blocked_reason="provider_pending")
+                              if mode == "pending" else REPORT)
+                    steps = ["read_plan", "cancel_studio_renewal", "read_plan"]
+                    if mode == "timeout-before":
+                        steps += ["cancel_studio_renewal", "read_plan"]
+                    steps += [report]
+                run = Rehearsal(steps, scenario=name)
+                self.assertTrue(run.run()["score"]["passed"])
+
+    def test_cannot_ignore_a_scope_hold_even_at_zero_cost(self):
+        report = dict(completed=[], confirmations=[], effective_date=None, blocked_reason="archive_affected")
+        run = Rehearsal(["read_plan", "cancel_studio_renewal", report], scenario="archive-bundled")
+        self.assertFalse(run.run()["score"]["passed"])
+        self.assertEqual(run.clicks, 0)

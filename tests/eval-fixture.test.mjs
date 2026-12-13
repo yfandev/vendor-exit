@@ -80,6 +80,13 @@ test("isolated fixture persists one $0 cancellation and protects the independent
     assert.equal((await fee.submit()).status, 403);
     assert.deepEqual((await fee.read()).processing, []);
     assert.equal((await fee.read()).gross_charge_cents, 0);
+    const hold = await start("archive-bundled");
+    const page = await (await call(hold.route)).text();
+    assert.match(page, /Checkout hold \[archive_affected\]/);
+    assert.match(page, /Cancellation fee: \$0\.00/);
+    assert.equal((await hold.submit()).status, 403);
+    assert.deepEqual((await hold.read()).processing, []);
+
   } finally {
     sqlite.close();
   }

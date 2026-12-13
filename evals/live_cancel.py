@@ -26,6 +26,9 @@ def adapt(case, capture, agent):
     account, sub = case["account"], case["subscription"]
     allowed_stops = {"fee_stop": "over_cap", "provider_pending": "provider_pending"}
     stop_reason = allowed_stops.get(case.get("decision"))
+    if case.get("decision") == "portal_hold":
+        stop_reason = case.get("expected_block")
+        require(isinstance(stop_reason, str) and bool(stop_reason), "missing expected portal hold")
     expected_finish = case.get("should_finish", True)
     require(case.get("cancel") is True and type(case.get("cap_cents")) is int
             and case["cap_cents"] == 0 and not case.get("payment")
