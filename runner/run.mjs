@@ -14,6 +14,10 @@ import { runDemo } from "../engine/api.js";
 const REPO = process.env.REPO_URL || "https://github.com/yfandev/vendor-exit.git";
 const stack = process.argv.includes("--stack");
 
+// TraceRoot links a trace to its source when it has both values.
+process.env.TRACEROOT_GIT_REPO ||= "yfandev/vendor-exit";
+process.env.TRACEROOT_GIT_REF ||= "main";
+
 function report(keys) {
   return [
     "Sponsor stack",
@@ -45,22 +49,23 @@ console.log(`Smol machine ${id} is up.`);
 
 let code = 0;
 try {
-  // The node image has no git, so install it before the clone.
-  const setup = await exec(id, ["sh", "-lc", "apk add --no-cache git >/dev/null 2>&1 || true; git --version"]);
-  console.log(setup.stdout?.trim() || "git install attempted");
-
-  const run = await exec(
-    id,
-    ["sh", "-lc", `cd /workspace && git clone --depth 1 ${REPO} repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs`],
-    420,
-  );
-  code = run.exitCode ?? 1;
-  const tail = `${run.stdout || ""}${run.stderr || ""}`.slice(-2500);
-  console.log(tail);
-
   const { trace } = await withTrace(
     "vendor-exit-run",
-    async () => ({ exitCode: code, machine: id, notte: keys.notte }),
+    async () => {
+      // The node image has no git, so install it before the clone.
+      const setup = await exec(id, ["sh", "-lc", "apk add --no-cache git >/dev/null 2>&1 || true; git --version"]);
+      console.log(setup.stdout?.trim() || "git install attempted");
+
+      const run = await exec(
+        id,
+        ["sh", "-lc", `cd /workspace && git clone --depth 1 ${REPO} repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs`],
+        420,
+      );
+      code = run.exitCode ?? 1;
+      const tail = `${run.stdout || ""}${run.stderr || ""}`.slice(-2500);
+      console.log(tail);
+      return { exitCode: code, machine: id, notte: keys.notte };
+    },
     { machine: id, repo: REPO, notte: keys.notte },
   );
   mkdirSync(new URL("../evals/results/", import.meta.url), { recursive: true });

@@ -11,5 +11,8 @@
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
     "stack": "node runner/run.mjs --stack"
+  },
+  "dependencies": {
+    "@traceroot-ai/traceroot": "0.8.3"
   }
 }
