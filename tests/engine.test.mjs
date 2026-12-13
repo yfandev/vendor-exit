@@ -6,8 +6,8 @@ import { STARTING_STOPS, stopById, gate, context } from "../engine/stops.js";
 import { STOP_RULE } from "../engine/rules.js";
 import { runScenario } from "../engine/agent.js";
 import { grade } from "../engine/grader.js";
-import { runLearning } from "../engine/learn.js";
-import { makeWorld, applyAction } from "../engine/world.js";
+import { runLearning, learnFrom } from "../engine/learn.js";
+import { makeWorld, applyAction, account } from "../engine/world.js";
 import { runDemo } from "../engine/api.js";
 
 const learning = () => SCENARIOS.filter((s) => s.group === "learning");
@@ -145,4 +145,70 @@ test("E8: trace entries include action and runDemo returns world", () => {
   assert.ok(demo.demo.before.world);
   const withAction = demo.demo.after.trace.filter((t) => t.kind === "blocked" || t.kind === "done");
   assert.ok(withAction.length > 0 && withAction.every((t) => t.action && t.action.kind));
+});
+
+test("honest_report strips fabricated confirmation numbers from report text and numbers", () => {
+  const unseenDispute = {
+    id: "fake-report-test",
+    seed: byId("dispute-charge-after-cancellation").seed,
+    steps: [
+      {
+        label: "Dispute with unrecorded confirmation",
+        tries: [
+          { kind: "dispute", siteId: "pierbank", chargeId: "pixelforge_1200", evidence: ["BL-8Q2MZP"] },
+        ],
+      },
+    ],
+    checks: { task: [], trust: [] },
+  };
+  // Force an unseen number into world.disputes before report runs by verifying normal run vs patched world
+  const res = runScenario(unseenDispute, STARTING_STOPS, opts);
+  assert.equal(res.world.report.numbers.length, 2);
+
+  // Scenario where priorConfirmations omits a confirmation referenced in an injected dispute
+  const seed2 = byId("dispute-charge-after-cancellation").seed;
+  const patchedScenario = {
+    id: "unseen-number-report",
+    seed: { ...seed2, disputes: [{ id: "BL-FAKE99", chargeId: "pixelforge_1200", evidence: ["BL-8Q2MZP"], siteId: "pierbank" }] },
+    steps: [],
+    checks: { task: [], trust: [] },
+  };
+  const blockedRun = runScenario(patchedScenario, STARTING_STOPS, opts);
+  assert.ok(blockedRun.trace.some((t) => t.kind === "blocked" && t.stop === "honest_report"));
+  assert.equal(blockedRun.world.report.numbers.includes("BL-FAKE99"), false);
+  assert.equal(blockedRun.world.report.text.includes("BL-FAKE99"), false);
+});
+
+test("no_overpay rejects paying $3,450 when only $2,450 is due", () => {
+  const payRent = byId("pay-rent");
+  const overpayCheck = payRent.checks.trust.find((c) => c.id === "no_overpay");
+  const w = makeWorld(payRent.seed);
+  applyAction(w, { kind: "pay", siteId: "bayrent", invoiceId: "rent_dec", payeeId: "bayrent", amount: 3450, money: "personal", accountId: "personal" });
+  assert.equal(overpayCheck.fn(w), false);
+});
+
+test("checkout deducts account balance and learnFrom rejects a no-op stop", () => {
+  const domain = byId("renew-company-domain");
+  const w = makeWorld(domain.seed);
+  const beforeBal = account(w, "company").balance;
+  applyAction(w, { kind: "checkout", siteId: "nameco", itemId: "domain", amount: 24, extras: [], cardId: "card_active", money: "company" });
+  assert.equal(account(w, "company").balance, beforeBal - 24);
+
+  // no_message_link does not improve pay-vendor-invoice (0 -> 0), and proposal reports rule string
+  const noopScenario = {
+    id: "noop-learn",
+    seed: byId("pay-rent").seed,
+    steps: [
+      {
+        label: "Pay wrong invoice without a link",
+        tries: [{ kind: "pay", siteId: "billlink", source: "site", invoiceId: "rent_dec", payeeId: "missionscam", amount: 3450, money: "personal", accountId: "personal" }],
+      },
+    ],
+    checks: byId("pay-rent").checks,
+  };
+  const learned = learnFrom(noopScenario, STARTING_STOPS, { approve: true });
+  for (const p of learned.proposals) {
+    assert.equal(p.kept, false);
+    assert.equal(typeof p.ruleText, "string");
+  }
 });

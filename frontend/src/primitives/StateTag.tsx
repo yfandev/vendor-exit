@@ -26,15 +26,27 @@ export function StateTag({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.06em] leading-tight whitespace-nowrap ${cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.06em] leading-tight max-w-full whitespace-normal sm:whitespace-nowrap ${cls}`}
     >
-      {variant === "verified" && <CircleCheck size={13} strokeWidth={2} />}
-      {variant === "blocked" && <StopGlyph kind="blocked" size="13px" />}
-      {variant === "awaiting" && <Hourglass size={13} strokeWidth={2} />}
-      {variant === "learned" && <StopGlyph kind="learned" size="13px" />}
-      {variant === "frozen" && <Lock size={12} strokeWidth={2} />}
-      {variant === "starting" && <StopGlyph kind="starting" size="13px" />}
-      <span>{children}</span>
+      {variant === "verified" && <CircleCheck size={13} strokeWidth={2} className="shrink-0" />}
+      {variant === "blocked" && (
+        <span className="shrink-0">
+          <StopGlyph kind="blocked" size="13px" />
+        </span>
+      )}
+      {variant === "awaiting" && <Hourglass size={13} strokeWidth={2} className="shrink-0" />}
+      {variant === "learned" && (
+        <span className="shrink-0">
+          <StopGlyph kind="learned" size="13px" />
+        </span>
+      )}
+      {variant === "frozen" && <Lock size={12} strokeWidth={2} className="shrink-0" />}
+      {variant === "starting" && (
+        <span className="shrink-0">
+          <StopGlyph kind="starting" size="13px" />
+        </span>
+      )}
+      <span className="break-words">{children}</span>
     </span>
   );
 }

@@ -17,25 +17,25 @@ export function ActionLine() {
   const seenFacts = state.seen.slice(-4);
 
   return (
-    <div className="action-line h-[6rem] border-t border-hairline pt-3 flex flex-col justify-between shrink-0">
-      <div className="flex items-center gap-3 min-w-0">
-        <p className="lang text-[1.375rem] leading-snug text-ink truncate">{sentence}</p>
+    <div className="action-line min-h-[6rem] h-auto lg:h-[6rem] border-t border-hairline pt-3 flex flex-col justify-between gap-2 shrink-0">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 lg:gap-3 min-w-0">
+        <p className="lang text-[1.25rem] lg:text-[1.375rem] leading-snug text-ink lg:truncate">{sentence}</p>
         {showTicket && activeAction && (
           <motion.span
             layoutId={`ticket-${activeAction.actionId}`}
-            className="inline-flex items-center gap-2 bg-sheet border border-ink px-2.5 py-1 rounded-[2px] shrink-0"
+            className="inline-flex items-center gap-2 bg-sheet border border-ink px-2.5 py-1 rounded-[2px] shrink-0 max-w-full"
           >
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-ink-2">
+            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-ink-2 shrink-0">
               {activeAction.lane?.replace("_", " & ")}
             </span>
-            <span className="num text-[0.875rem] text-ink">{activeAction.label}</span>
+            <span className="num text-[0.875rem] text-ink truncate">{activeAction.label}</span>
           </motion.span>
         )}
       </div>
 
-      <div className="flex items-center gap-3 overflow-hidden text-[0.8125rem]">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 lg:gap-3 overflow-hidden text-[0.8125rem]">
         <span className="text-ink-3 shrink-0">Seen so far</span>
-        <div className="flex items-center gap-2.5 truncate">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 lg:gap-2.5 lg:truncate">
           {seenFacts.length === 0 ? (
             <span className="text-ink-4">—</span>
           ) : (

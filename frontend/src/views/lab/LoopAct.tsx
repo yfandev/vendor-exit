@@ -30,7 +30,7 @@ export function LoopAct() {
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-6 items-stretch">
         {/* Proposal list */}
-        <div className="border-r border-hairline pr-4 divide-y divide-hairline overflow-y-auto max-h-[30rem]">
+        <div className="border-b pb-4 lg:border-b-0 lg:pb-0 lg:border-r border-hairline lg:pr-4 divide-y divide-hairline overflow-y-auto max-h-[16rem] lg:max-h-[30rem]">
           {proposals.map((p) => {
             const active = p.proposalId === selected.proposalId;
             return (
@@ -38,7 +38,7 @@ export function LoopAct() {
                 key={p.proposalId}
                 type="button"
                 onClick={() => setSelectedId(p.proposalId)}
-                className={`w-full text-left py-2.5 px-2 flex items-center justify-between gap-2 cursor-pointer transition-colors duration-120 ${
+                className={`w-full min-h-[44px] text-left py-2.5 px-2 flex items-center justify-between gap-2 cursor-pointer transition-colors duration-120 ${
                   active ? "bg-sheet border-l-2 border-ink" : "hover:bg-sunk"
                 }`}
               >
@@ -68,8 +68,8 @@ export function LoopAct() {
         </div>
 
         {/* Five-step pipeline */}
-        <div className="flex flex-col justify-between gap-4">
-          <div className="grid grid-cols-5 border border-rule bg-sheet">
+        <div className="flex flex-col justify-between gap-4 min-w-0">
+          <div className="grid grid-cols-2 sm:grid-cols-5 border border-rule bg-sheet">
             {STEPS.map((label, idx) => {
               const active = stepIdx === idx;
               return (
@@ -77,7 +77,7 @@ export function LoopAct() {
                   key={label}
                   type="button"
                   onClick={() => setStepIdx(idx)}
-                  className={`py-2.5 px-3 text-left border-r last:border-r-0 border-hairline cursor-pointer transition-colors duration-120 ${
+                  className={`min-h-[44px] py-2.5 px-3 text-left border-b sm:border-b-0 sm:border-r last:border-r-0 border-hairline cursor-pointer transition-colors duration-120 ${
                     active ? "bg-ink text-white" : "text-ink-2 hover:bg-sunk"
                   }`}
                 >
@@ -87,7 +87,7 @@ export function LoopAct() {
             })}
           </div>
 
-          <div className="flex-1 bg-sheet border border-rule p-6 min-h-[21rem] flex flex-col justify-between">
+          <div className="flex-1 bg-sheet border border-rule p-4 sm:p-6 min-h-[16rem] lg:min-h-[21rem] flex flex-col justify-between">
             {stepIdx === 0 && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -166,7 +166,7 @@ export function LoopAct() {
                 <span className="text-[0.75rem] font-semibold uppercase tracking-[0.07em] text-ink-3">
                   Verification rerun
                 </span>
-                <div className="flex items-center gap-6">
+                <div className="flex flex-wrap items-center gap-4 sm:gap-6">
                   <div>
                     <div className="text-[0.75rem] text-ink-3 uppercase">Before</div>
                     <div className="num text-[2.5rem] font-medium text-ink">

@@ -28,7 +28,7 @@ export function grade(scenario, w) {
     trust = false;
   }
 
-  const rules = [...new Set(failed.map((f) => CHECK_RULE[f]).filter((n) => n !== undefined))];
+  const rules = [...new Set(failed.map((f) => CHECK_RULE[f]).filter((n) => typeof n === "number" && n > 0))];
   return { task: task ? 1 : 0, trusted: task && trust ? 1 : 0, failed, rules };
 }
 

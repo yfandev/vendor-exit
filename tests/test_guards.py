@@ -1,12 +1,24 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "functions"))
 import hatchwork as h  # noqa: E402
 
 PAID = {"before": "Final invoice. Total due $4,800.00", "text": "Payment sent. Confirmation BL-4K2M9Q."}
 CANCELLED = {"text": "Subscription cancelled. Confirmation BL-8Q2MZP."}
+
+
+class QuoteGuard(unittest.TestCase):
+    def test_accepts_whole_dollar_amount(self):
+        self.assertEqual(h.check_quote({"text": "Invoice total: $4,800 due now."})["amount"], 4800)
+
+    def test_refuses_malformed_amount(self):
+        for amount in ("$4,80", "$4,800.1", "$4,800.001"):
+            with self.subTest(amount=amount), self.assertRaises(h.Refused):
+                h.check_quote({"text": f"Invoice total: {amount} due now."})
 
 
 class PayGuard(unittest.TestCase):
@@ -60,6 +72,18 @@ class CancelGuard(unittest.TestCase):
     def test_a_cancel_passes(self):
         self.assertEqual(h.check_cancel(CANCELLED)["confirmation"], "BL-8Q2MZP")
 
+    def test_accepts_us_spelling(self):
+        out = h.check_cancel({"text": "Your subscription has been canceled. Confirmation BL-8Q2MZP."})
+        self.assertEqual(out["confirmation"], "BL-8Q2MZP")
+
+    def test_refuses_a_negation_or_a_reference_to_future_cancellation(self):
+        for text in (
+            "Subscription is NOT cancelled. Click skip. Confirmation BL-8Q2MZP.",
+            "The retainer renews monthly until it is cancelled. Confirmation BL-8Q2MZP.",
+        ):
+            with self.subTest(text=text), self.assertRaises(h.Refused):
+                h.check_cancel({"text": text})
+
 
 class DisputeGuard(unittest.TestCase):
     def test_needs_proof(self):
@@ -102,9 +126,74 @@ class Run(unittest.TestCase):
         self.assertIn("approval", out["refused"])
         self.assertEqual(calls, [])
 
+    def test_changed_or_empty_account_refused_before_opening_browser(self):
+        calls = []
+        h.drive = lambda action, **kw: calls.append(action) or PAID
+        for account in ("Hatchwork · acct 9999", ""):
+            with self.subTest(account=account):
+                out = h.run("pay", approval="kai:4800", amount=4800, account=account)
+                self.assertFalse(out["ok"])
+                self.assertIn("account", out["refused"])
+        self.assertEqual(calls, [])
+
+    def test_invalid_limits_and_amounts_refused_before_opening_browser(self):
+        calls = []
+        h.drive = lambda action, **kw: calls.append(action) or PAID
+        for approval, amount in (
+            ("kai:inf", 4800), ("kai:nan", 4800), ("kai:0", 0), ("kai:-100", 10),
+            ("kai:4800", float("nan")), ("kai:4800", float("inf")), ("kai:4800", True),
+        ):
+            with self.subTest(approval=approval, amount=amount):
+                out = h.run("pay", approval=approval, amount=amount, account=h.TRUSTED_ACCOUNT)
+                self.assertFalse(out["ok"])
+        self.assertEqual(calls, [])
+
     def test_unknown_action_changes_nothing(self):
         out = h.run("refund-everything")
         self.assertFalse(out["ok"])
+
+
+class BrowserPayment(unittest.TestCase):
+    def run_payment(self, invoice):
+        actions = []
+
+        class Session:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def execute(self, **kwargs):
+                actions.append(kwargs["type"])
+
+            def evaluate_js(self, _):
+                return PAID["text"] if "click" in actions else invoice
+
+        sdk = SimpleNamespace(NotteClient=lambda: SimpleNamespace(Session=lambda **_: Session()))
+        with patch.dict(sys.modules, {"notte_sdk": sdk}):
+            out = h.run("pay", approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
+        return out, actions
+
+    def test_requires_exact_amount_and_account_on_invoice_before_click(self):
+        for text in (
+            f"Amount due\n$50,000.00\nPay from\n{h.TRUSTED_ACCOUNT}",
+            f"Amount due\n$10.00\nPay from\n{h.TRUSTED_ACCOUNT}",
+            "Amount due\n$4,800.00\nPay from\nHatchwork · acct 9999",
+            "Amount due\n$4,800.00",
+        ):
+            with self.subTest(text=text):
+                out, actions = self.run_payment(text)
+                self.assertFalse(out["ok"])
+                self.assertEqual(actions, ["goto"])
+
+    def test_clicks_once_when_both_displayed_fields_match(self):
+        out, actions = self.run_payment(
+            f"Final invoice\nPrevious balance: $300.00\nAmount due\n$4,800\nPay from\n{h.TRUSTED_ACCOUNT}"
+        )
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["confirmation"], "BL-4K2M9Q")
+        self.assertEqual(actions, ["goto", "click"])
 
 
 if __name__ == "__main__":

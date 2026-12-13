@@ -16,8 +16,8 @@ await cp(new URL("../engine/", import.meta.url), new URL("../public/engine/", im
 // The host redirects folder index files, so the agent page is one file.
 await rename(new URL("../public/agent/index.html", import.meta.url), new URL("../public/agent.html", import.meta.url));
 
-// The agent page is the homepage. The old demo page stays in admin/ and is
-// bundled into the Worker, so it never lands in the public assets.
+// The base build serves the agent as a fallback homepage. The combined build
+// overwrites this index with the React homepage. The old demo stays in the Worker.
 await cp(new URL("../public/agent.html", import.meta.url), new URL("../public/index.html", import.meta.url));
 
 const ui = await readFile(new URL("../public/ui.js", import.meta.url), "utf8");
@@ -96,5 +96,5 @@ const machineProgram = await readFile(new URL("../public/machine-run.js", import
 if (!machineProgram.includes("runScenario")) throw new Error("The machine program does not run the agent.");
 
 console.log(
-  `built ok: worker ${Math.round(worker.length / 1024)} KiB, ${built.length} entries in public/, homepage is the agent page`,
+  `built ok: worker ${Math.round(worker.length / 1024)} KiB, ${built.length} entries in public/, agent page ready`,
 );

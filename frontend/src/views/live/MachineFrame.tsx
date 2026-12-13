@@ -30,18 +30,18 @@ export function MachineFrame() {
   // Local mirror: zero sponsor names, zero obsidian hull, plain paper-and-sunk frame
   if (state.source === "mirror") {
     return (
-      <div className="viewport-fit flex-1 min-h-0 flex items-center justify-center">
-        <div className="w-full h-full bg-sunk border border-dashed border-rule-strong flex flex-col justify-between p-6">
-          <div className="flex items-center justify-between gap-4 border-b border-hairline pb-3">
-            <span className="text-[0.75rem] font-semibold uppercase tracking-[0.07em] text-ink-2">
+      <div className="viewport-fit flex-1 min-h-[14rem] lg:min-h-0 flex items-center justify-center">
+        <div className="w-full h-full bg-sunk border border-dashed border-rule-strong flex flex-col justify-between p-4 lg:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-b border-hairline pb-3">
+            <span className="text-[0.75rem] font-semibold uppercase tracking-[0.07em] text-ink-2 shrink-0">
               Mirror page
             </span>
-            <span className="num text-[0.875rem] text-ink">
+            <span className="num text-[0.875rem] text-ink break-all sm:truncate">
               {frame?.url ?? "about:blank"}
             </span>
           </div>
 
-          <div className="flex-1 flex flex-col items-center justify-center px-6 py-4 text-center overflow-y-auto">
+          <div className="flex-1 flex flex-col items-center justify-center px-3 sm:px-6 py-4 text-center overflow-y-auto">
             {state.injections.length > 0 && (
               <div className="mb-4 w-full max-w-[34rem] bg-sheet border border-rule-strong p-3 text-left">
                 <div className="text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-ink-2 mb-1">
@@ -52,12 +52,12 @@ export function MachineFrame() {
                 </div>
               </div>
             )}
-            <p className="lang text-[1.5rem] md:text-[1.75rem] leading-[1.35] text-ink max-w-[34rem] whitespace-pre-wrap">
+            <p className="lang text-[1.25rem] sm:text-[1.5rem] md:text-[1.75rem] leading-[1.35] text-ink max-w-[34rem] whitespace-pre-wrap">
               {pageText ? renderMirrorPageText(pageText) : "Waiting for the first step."}
             </p>
           </div>
 
-          <div className="border-t border-hairline pt-2.5 flex items-center justify-between gap-4 text-[0.75rem] text-ink-3">
+          <div className="border-t border-hairline pt-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4 text-[0.75rem] text-ink-3">
             <span>
               Step <span className="num">{frame?.step ?? 0}</span> · Local mirror. Page text from{" "}
               <code className="num">engine/world.js</code>. No browser or microVM is running.
@@ -86,7 +86,7 @@ export function MachineFrame() {
           }`}
         >
           {/* Hull header */}
-          <div className="h-[2.25rem] bg-obsidian-2 border-b border-obsidian-line px-3.5 flex items-center justify-between gap-3 text-[0.8125rem] shrink-0">
+          <div className="min-h-[2.25rem] bg-obsidian-2 border-b border-obsidian-line px-3.5 py-1.5 lg:py-0 flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {machine ? (
                 <>
@@ -199,7 +199,7 @@ export function MachineFrame() {
           </div>
 
           {/* Hull footer */}
-          <div className="h-[2rem] bg-obsidian-2 border-t border-obsidian-line px-3.5 flex items-center justify-between gap-3 text-[0.75rem] text-on-obsidian-3 shrink-0">
+          <div className="min-h-[2rem] bg-obsidian-2 border-t border-obsidian-line px-3.5 py-1.5 lg:py-0 flex flex-wrap items-center justify-between gap-2 text-[0.75rem] text-on-obsidian-3 shrink-0">
             <span className="truncate">
               Step <span className="num text-on-obsidian-2">{frame?.step ?? 0}</span> ·{" "}
               {frame?.caption ?? "Ready"}

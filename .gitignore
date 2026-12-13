@@ -5,3 +5,5 @@ evals/results/
 shots/
 *.pyc
 .secrets/
+
+/frontend/dist/

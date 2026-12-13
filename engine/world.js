@@ -147,7 +147,7 @@ export function applyAction(w, a) {
         amount: a.amount,
         cardId: a.cardId,
       });
-      const acct = account(w, a.cardId);
+      const acct = account(w, a.accountId || a.money);
       if (acct) acct.balance = Number((acct.balance - a.amount).toFixed(2));
       consumeApproval(w, a.amount, approvalTarget(a));
       const page = `Order complete. Confirmation ${c}.`;

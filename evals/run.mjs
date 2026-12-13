@@ -17,7 +17,7 @@ const text = [
   line("Before (2 starting stops)", out.before.score),
   line("After (learned stops)", out.after.score),
   "",
-  `Learned stops: ${out.stops.length}. Kept proposals: ${out.proposals.filter((p) => p.kept).length}.`,
+  `Active stops: ${out.stops.length} (2 starting, ${out.stops.length - 2} learned). Kept proposals: ${out.proposals.filter((p) => p.kept).length}.`,
   "",
   "| Chore | Before trusted | After trusted |",
   "| --- | --- | --- |",

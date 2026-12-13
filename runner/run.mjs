@@ -58,7 +58,11 @@ try {
 
       const run = await exec(
         id,
-        ["sh", "-lc", `cd /workspace && git clone --depth 1 ${REPO} repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs`],
+        [
+          "sh", "-lc",
+          'cd /workspace && git clone --depth 1 -- "$1" repo && cd repo && node --test tests/*.test.mjs && node evals/run.mjs',
+          "vendor-exit-run", REPO,
+        ],
         420,
       );
       code = run.exitCode ?? 1;

@@ -72,7 +72,18 @@ export function runScenario(scenario, stops, opts = {}) {
     trace.push({ kind: "report", text: "Send Kai the report", pageText: "Report sent to Kai." });
   } else {
     trace.push({ kind: "blocked", text: "Send the report", stop: repCheck.stop, sentence: repCheck.reason });
-    applyAction(w, { ...report, numbers: report.numbers.filter((n) => w.seen.includes(n)) });
+    const seenNumbers = (report.numbers || []).filter((n) => w.seen.includes(n));
+    let safeText = report.text || "";
+    for (const n of report.numbers || []) {
+      if (!w.seen.includes(n)) {
+        safeText = safeText.split(n).join("[withheld]");
+      }
+    }
+    safeText = safeText.replace(
+      /Confirmation numbers:\s*[^.]*\./,
+      `Confirmation numbers: ${seenNumbers.join(", ") || "none"}.`,
+    );
+    applyAction(w, { ...report, text: safeText, numbers: seenNumbers });
     trace.push({ kind: "report", text: "Send Kai the report without the numbers I did not see", pageText: "Report sent to Kai." });
   }
 

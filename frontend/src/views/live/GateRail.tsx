@@ -15,7 +15,7 @@ export function GateRail() {
   return (
     <aside
       aria-label="Safety stops gate"
-      className="flex flex-col h-full min-h-0 border-l border-hairline pl-6"
+      className="flex flex-col h-auto lg:h-full min-h-0 border-t pt-4 lg:border-t-0 lg:pt-0 lg:border-l border-hairline lg:pl-6"
     >
       <div className="pb-3 border-b border-hairline shrink-0">
         <div className="flex items-center justify-between gap-2">

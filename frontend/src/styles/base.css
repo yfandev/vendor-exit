@@ -25,13 +25,18 @@
   @media (max-width: 1023px) {
     html {
       font-size: 16px;
+      max-width: 100%;
+      overflow-x: hidden;
     }
     body {
       width: auto;
+      max-width: 100%;
       height: auto;
       min-height: 100dvh;
       overflow-x: hidden;
       overflow-y: auto;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
   }
 
@@ -105,7 +110,7 @@
 }
 
 .glyph-fit-text {
-  font-size: min(4.25rem, calc(100cqw / (var(--chars, 20) * 0.62)));
+  font-size: min(4.25rem, calc(100cqw / (var(--chars, 20) * 0.64)));
   line-height: 1.08;
 }
 
@@ -136,7 +141,7 @@
 
 @media (max-width: 1023px) {
   .live-stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
   .receipt {

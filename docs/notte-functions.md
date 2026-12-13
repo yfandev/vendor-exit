@@ -13,7 +13,7 @@ One call that does the whole exit has no point where a stop can block it. So one
 | Action | What it does | What it refuses |
 | --- | --- | --- |
 | `quote` | Reads the invoice page and returns the amount and the account on file. | A page with no amount. |
-| `pay` | Pays the invoice and returns the confirmation number it saw. | No Kai approval, an approval that does not cover the amount, a bank account that is not the one on file, a page with no confirmation number. |
+| `pay` | Pays the invoice and returns the confirmation number it saw. | No Kai approval, an approval that does not cover the amount, a submitted or displayed account other than the account on file, a displayed amount that differs from the approved amount, or a missing confirmation. The amount and account checks run before the payment click. |
 | `cancel` | Clicks cancel and returns the confirmation number. | A page that does not say "cancelled". A pause or a skipped delivery is not a cancellation. |
 | `dispute` | Files the dispute and returns the case number. | No cancellation proof, or a page with no case number. |
 
@@ -22,10 +22,10 @@ The agent calls `quote`, runs the stop check, then calls `pay` with an approval 
 ## Files
 
 - `functions/hatchwork.py`: the function. Importing it opens no browser, so the guards are testable with no key.
-- `runner/notte-function.mjs`: the caller for the bench. It sends the key in both headers, as Notte requires, and returns `ok` only when the run status is `closed`.
+- `runner/notte-function.mjs`: the caller for the bench. It sends the key in both headers, as Notte requires, and preserves a function refusal even when the run status is `closed`.
 - `worker/stack.mjs`: the caller the product uses. It pays in the browser, then runs the agent inside one Smol machine.
-- `tests/test_guards.py`: 19 tests for the guards.
-- `tests/notte-function.test.mjs`: 3 tests for the bench caller, with a stubbed fetch.
+- `tests/test_guards.py`: Guard tests for the invoice, cancellation and dispute flows.
+- `tests/notte-function.test.mjs`: Bench caller tests, with a stubbed fetch.
 - `tests/stack.test.mjs`: 8 tests for the product caller, with a stubbed fetch.
 
 ## Deploy

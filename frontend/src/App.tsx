@@ -84,13 +84,13 @@ function StageShell() {
   };
 
   return (
-    <div className="h-dvh w-screen flex flex-col overflow-hidden bg-paper max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-visible print:h-auto print:overflow-visible">
+    <div className="h-dvh w-full max-w-full flex flex-col overflow-hidden bg-paper max-lg:h-auto max-lg:min-h-dvh max-lg:overflow-x-clip max-lg:overflow-y-visible print:h-auto print:overflow-visible">
       <TopBar />
       <Notice />
 
       <main
         className={`flex-1 min-h-0 overflow-hidden max-lg:overflow-visible print:overflow-visible ${
-          tab === "receipt" ? "p-0" : "px-6 lg:px-8 py-4 lg:py-5"
+          tab === "receipt" ? "p-0" : "px-3 sm:px-6 lg:px-8 py-3 lg:py-5"
         }`}
       >
         <StageErrorBoundary

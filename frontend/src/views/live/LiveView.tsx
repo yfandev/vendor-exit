@@ -25,7 +25,7 @@ export function LiveView() {
         <ApprovalHold />
       ) : (
         <>
-          <div className="machine-col flex flex-col gap-4 min-h-0">
+          <div className="machine-col flex flex-col gap-4 min-h-0 min-w-0">
             <MachineFrame />
             {state.phase === "completed" ? <CompletionStrip /> : <ActionLine />}
           </div>

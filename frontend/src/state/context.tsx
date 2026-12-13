@@ -70,6 +70,8 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+const liveEnabled = import.meta.env.VITE_ENABLE_LIVE_DEMO === "true";
+const replayEnabled = import.meta.env.VITE_ENABLE_RECORDED_DEMO === "true";
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const initialRoute = useMemo(() => parseHash(), []);
@@ -85,7 +87,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTabState] = useState<ViewTab>(initialRoute.tab);
   const [labAct, setLabAct] = useState<0 | 1 | 2>(0);
   const [availability, setAvailability] = useState<Availability>({
-    live: { available: false, reason: "Checking live runner..." },
+    live: { available: false, reason: "No live endpoint configured" },
     recorded: { available: false, reason: "No recording in this build" },
     mirror: { available: true },
   });
@@ -137,16 +139,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.location.hash = `#/${nextTab}`;
   }, []);
 
-  // Probe live runner & replay availability on mount
+  // Probe only the sources configured for this build.
   useEffect(() => {
     let alive = true;
     (async () => {
       const [liveOk, recOk] = await Promise.all([
-        liveSource
-          .listRuns()
-          .then(() => true)
-          .catch(() => false),
-        replaySource.probe(),
+        liveEnabled && liveSource.listRuns().then(() => true).catch(() => false),
+        replayEnabled && replaySource.probe(),
       ]);
       if (!alive) return;
       setAvailability({

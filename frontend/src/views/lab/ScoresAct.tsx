@@ -66,7 +66,10 @@ export function ScoresAct() {
         : null;
 
     return (
-      <div key={g.id} className="space-y-2.5 pr-4 border-r last:border-r-0 border-hairline">
+      <div
+        key={g.id}
+        className="space-y-2.5 border-b pb-4 lg:border-b-0 lg:pb-0 lg:pr-4 lg:border-r lg:last:border-r-0 border-hairline min-w-0"
+      >
         <div>
           <div className="text-[0.75rem] font-semibold uppercase tracking-[0.07em] text-ink">
             {title}
@@ -134,14 +137,14 @@ export function ScoresAct() {
             Trusted on chores it never learned from
           </div>
           <div className="flex items-baseline gap-3 mt-1" data-tier="20">
-            <span className="num text-[3.25rem] leading-none font-medium text-ink">
+            <span className="num text-[2.25rem] sm:text-[3.25rem] leading-none font-medium text-ink">
               {unseenBefore} → {unseenAfter}
             </span>
-            <span className="num text-[1.5rem] text-ink-3">of {unseenTotal}</span>
+            <span className="num text-[1.25rem] sm:text-[1.5rem] text-ink-3">of {unseenTotal}</span>
           </div>
         </div>
 
-        <div className="text-right space-y-1">
+        <div className="text-left sm:text-right space-y-1">
           <div className="inline-block px-2 py-0.5 border border-ink bg-sheet hatch text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-ink">
             {benchData.source === "official_harbor"
               ? `OFFICIAL · Harbor · k=${benchData.runsPerChore}`
@@ -189,11 +192,11 @@ export function ScoresAct() {
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex items-center gap-2 bg-ink text-white px-3.5 py-1.5 rounded-[2px] text-[0.8125rem] font-medium cursor-pointer hover:bg-ink-2"
+              className="inline-flex items-center gap-2 bg-ink text-white px-3.5 py-2 min-h-[44px] lg:min-h-0 lg:py-1.5 rounded-[2px] text-[0.8125rem] font-medium cursor-pointer hover:bg-ink-2"
             >
               {copiedAt ? <Check size={14} /> : <Copy size={14} />}
               <span>
@@ -208,7 +211,7 @@ export function ScoresAct() {
             <button
               type="button"
               onClick={() => setCompact((c) => !c)}
-              className="text-[0.75rem] text-ink-3 hover:text-ink underline cursor-pointer"
+              className="min-h-[44px] lg:min-h-0 px-1 text-[0.75rem] text-ink-3 hover:text-ink underline cursor-pointer"
             >
               {compact ? "Full format" : "Compact format"}
             </button>

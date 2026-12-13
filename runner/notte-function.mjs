@@ -4,7 +4,7 @@
 // Needs NOTTE_API_KEY and NOTTE_FUNCTION_ID. With neither, callFunction throws
 // one sentence and no request leaves this machine.
 
-const BASE = process.env.NOTTE_API_BASE || "https://api.notte.cc";
+const BASE = "https://api.notte.cc";
 
 export function hasFunction() {
   return Boolean(process.env.NOTTE_API_KEY && process.env.NOTTE_FUNCTION_ID);
@@ -20,8 +20,9 @@ export async function callFunction(action, variables = {}, fetchImpl = fetch) {
   const missing = missingKey();
   if (missing) throw new Error(`${missing} is not set. Nothing was called.`);
   const id = process.env.NOTTE_FUNCTION_ID;
+  const baseUrl = (process.env.NOTTE_API_BASE || BASE).replace(/\/+$/, "");
 
-  const res = await fetchImpl(`${BASE}/functions/${id}/runs/start`, {
+  const res = await fetchImpl(`${baseUrl}/functions/${encodeURIComponent(id)}/runs/start`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${process.env.NOTTE_API_KEY}`,
@@ -40,5 +41,8 @@ export async function callFunction(action, variables = {}, fetchImpl = fetch) {
     sessionId: body.session_id,
   };
   if (body.status !== "closed") return { ok: false, ...base, refused: body.result };
+  if (body.result?.ok === false) {
+    return { ok: false, ...base, refused: body.result.refused || body.result };
+  }
   return { ok: true, ...base, result: body.result };
 }

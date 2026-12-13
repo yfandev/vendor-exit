@@ -36,6 +36,12 @@ export class Director {
   }
 
   public enqueue(event: AgentEvent) {
+    // Metadata updates (Lab learning proposals & Bench scores) populate View B immediately
+    // without blocking or adding artificial delay behind Live stage holds.
+    if (event.type === "learning.stop_proposed" || event.type === "eval.score_updated") {
+      this.onDispatch({ type: "EVENT", event });
+      return;
+    }
     if (this.still) {
       this.onDispatch({ type: "EVENT", event });
       return;
@@ -62,7 +68,7 @@ export class Director {
     this.held = false;
     this.holdEnteredAt = 0;
     this.clearTimers();
-    this.scheduleNext(1200);
+    this.scheduleNext(60);
   }
 
   public dispose() {
@@ -136,7 +142,7 @@ export class Director {
     }
 
     if (next.type === "approval.resolved") {
-      const wait = next.payload.decision === "approved" ? 1200 : 2000;
+      const wait = next.payload.decision === "approved" ? 750 : 1000;
       this.held = true;
       this.timer = window.setTimeout(() => {
         this.held = false;
@@ -150,26 +156,26 @@ export class Director {
       this.timer = window.setTimeout(() => {
         this.onDispatch({ type: "CLEAR_LANE_BLOCK" });
         this.pump();
-      }, 2500);
+      }, 950);
       return;
     }
 
     if (next.type === "confirmation.captured") {
-      this.scheduleNext(900);
+      this.scheduleNext(400);
       return;
     }
 
     if (next.type === "action.proposed" && next.payload.gate?.verdict === "allow") {
       const checksCount = next.payload.gate.checks.length;
-      this.scheduleNext(checksCount * 80 + 400);
+      this.scheduleNext(checksCount * 60 + 250);
       return;
     }
 
     if (next.type === "browser.frame") {
-      this.scheduleNext(650);
+      this.scheduleNext(320);
       return;
     }
 
-    this.scheduleNext(260);
+    this.scheduleNext(180);
   }
 }

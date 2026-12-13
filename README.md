@@ -337,8 +337,8 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 
 | Path | What it is |
 | --- | --- |
-| `/` | The agent page. Sign-in gate for visitors, then the agent. |
-| `/agent` | The same page. |
+| `/` | Public Vendor Exit demo. Run the Hatchwork scenario, see the safety stops, and open the receipt. |
+| `/agent` | Sign in with GitHub or Google to use your own agent. |
 | `/admin` | The monitoring page from the bench. Owner only, checked by the server. |
 | `/api/agent` | The signed-in agent, its stops, and its runs. |
 | `/api/exit` | Start an exit. It stops at the payment and waits for a yes. |
@@ -380,15 +380,23 @@ and the sign-in gate reveals **Continue with Google** alongside GitHub.
 
 ```sh
 npm install
-npm run build        # writes public/ and manifest.json
-npm test             # 33 Node tests
-npm run test:py      # Python guard tests for the Notte function
-npm run e2e          # end to end against the live site
-BASE_URL=http://localhost:3000 npm run e2e
+npm ci --prefix frontend
+npm run build              # build the homepage, agent, Worker, and machine program
+npm test                   # Node tests
+npm run test:py            # Python guards
+npm --prefix frontend test # React demo and event flow
+npm run e2e                # HTTP checks against Freebuff Production
 ```
 
-`npm run serve` serves the built page on port 3000. It has no sign-in and no API;
-use the deployed site for that.
+`npm run serve` opens a static preview at http://localhost:3000. Select **Send**
+to run the local mirror, **Continue** at the fraud intercept, then **Approve** or
+**Decline** when Kai is asked. Open the receipt to see the result. Choose **Your
+agent** to reach the sign-in page. Sign-in and live runs require the deployed
+Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
+
+The homepage defaults to the local mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
+only when its event-stream backend is configured. Set `VITE_ENABLE_RECORDED_DEMO=true`
+when the build includes a replay index and bundles under `frontend/public/replays/`.
 
 ## Deploy
 

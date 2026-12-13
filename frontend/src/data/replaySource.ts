@@ -11,7 +11,10 @@ export class ReplaySource implements DataSource {
   public async probe(): Promise<boolean> {
     try {
       const res = await fetch("./replays/index.json");
-      if (!res.ok) return false;
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return false;
+      }
       const idx = (await res.json()) as ReplayIndex;
       this.index = idx;
       return Boolean(idx.default);
@@ -24,7 +27,10 @@ export class ReplaySource implements DataSource {
     const cached = this.bundles.get(id);
     if (cached) return cached;
     const res = await fetch(`./replays/${encodeURIComponent(id)}/bundle.json`);
-    if (!res.ok) throw new Error(`No recorded bundle for ${id}`);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`No recorded bundle for ${id}`);
+    }
     const b = (await res.json()) as ReplayBundle;
     this.bundles.set(id, b);
     return b;

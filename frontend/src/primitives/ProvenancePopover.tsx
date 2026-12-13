@@ -14,14 +14,14 @@ export function ProvenancePopover({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-obsidian/45 flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 bg-obsidian/45 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={`Provenance for ${confirmation.value}`}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[34rem] bg-sheet border-2 border-ink shadow-lift p-6 space-y-4"
+        className="w-full max-w-[34rem] max-h-[90dvh] overflow-y-auto bg-sheet border-2 border-ink shadow-lift p-4 sm:p-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
@@ -33,7 +33,7 @@ export function ProvenancePopover({
             type="button"
             onClick={onClose}
             aria-label="Close provenance"
-            className="text-ink-3 hover:text-ink cursor-pointer"
+            className="text-ink-3 hover:text-ink cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 -mt-2"
           >
             <X size={18} strokeWidth={2} />
           </button>

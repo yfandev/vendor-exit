@@ -44,7 +44,10 @@ main { max-width: 1040px; margin: 0 auto; padding: 22px; display: grid; gap: 16p
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-width: 300px;
+  width: 100%;
+  max-width: 320px;
+  min-width: 0;
+  min-height: 44px;
   padding: 13px 24px;
   border-radius: 10px;
   background: #ffffff;
@@ -90,17 +93,20 @@ textarea {
 button, .primary {
   border-radius: 8px;
   border: 1px solid transparent;
+  min-height: 44px;
   padding: 9px 14px;
   font: inherit;
   cursor: pointer;
   text-decoration: none;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .primary { background: var(--accent); color: #08101f; font-weight: 700; }
 .primary:disabled { opacity: .6; cursor: default; }
 .ghost { background: transparent; color: var(--text); border-color: var(--line); }
-.ghost.small { padding: 4px 9px; font-size: 12px; margin-left: 10px; }
+.ghost.small { min-height: 44px; padding: 6px 12px; font-size: 12px; margin-left: 10px; }
 
 .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }

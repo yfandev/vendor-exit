@@ -32,21 +32,21 @@ export function ReceiptView() {
             No exit receipt has been issued yet. Run the agent first so every confirmation number
             and block on the receipt matches what happened on screen.
           </p>
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => {
                 setTab("live");
                 void startRun();
               }}
-              className="bg-ink text-white px-4 py-2 rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-ink-2"
+              className="bg-ink text-white px-4 py-2 min-h-[44px] rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-ink-2"
             >
               Run vendor exit
             </button>
             <button
               type="button"
               onClick={() => setTab("live")}
-              className="border border-rule bg-white px-4 py-2 rounded-[2px] text-[0.875rem] text-ink cursor-pointer hover:bg-sunk"
+              className="border border-rule bg-white px-4 py-2 min-h-[44px] rounded-[2px] text-[0.875rem] text-ink cursor-pointer hover:bg-sunk"
             >
               Back to Live
             </button>
@@ -94,7 +94,7 @@ export function ReceiptView() {
             type="button"
             onClick={() => setActiveConfirmation(null)}
             aria-label="Close provenance panel"
-            className="text-ink-3 hover:text-ink cursor-pointer"
+            className="text-ink-3 hover:text-ink cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 -mt-2"
           >
             <X size={18} strokeWidth={2} />
           </button>
@@ -164,8 +164,8 @@ export function ReceiptView() {
   };
 
   return (
-    <div className="receipt-stage h-full w-full bg-obsidian on-obsidian flex flex-col items-center justify-center px-6 py-4 overflow-y-auto">
-      <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 max-w-full">
+    <div className="receipt-stage h-full w-full bg-obsidian on-obsidian flex flex-col items-center justify-start lg:justify-center px-3 sm:px-6 py-4 overflow-y-auto">
+      <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6 lg:gap-8 w-full max-w-full">
         {/* Landscape 11x8.5 paper receipt sheet */}
         <article
           className={`receipt shadow-receipt transition-[width] duration-320 shrink-0 ${
@@ -175,18 +175,18 @@ export function ReceiptView() {
           <div className="receipt-body h-full flex flex-col justify-between">
             {/* Sheet header */}
             <div>
-              <div className="flex flex-wrap items-start justify-between gap-4 pb-[0.8em]">
+              <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 pb-[0.8em]">
                 <div>
-                  <h1 className="lang text-[3.1em] leading-none font-medium text-ink">
+                  <h1 className="lang text-[2.2em] sm:text-[3.1em] leading-none font-medium text-ink">
                     Vendor Exit Receipt
                   </h1>
-                  <div className="text-[1.25em] text-ink-2 mt-[0.25em]">
+                  <div className="text-[1.1em] sm:text-[1.25em] text-ink-2 mt-[0.25em]">
                     {receiptData.vendor.name}
                     {receiptData.vendor.service ? ` · ${receiptData.vendor.service}` : ""}
                   </div>
                 </div>
 
-                <div className="text-right space-y-[0.2em]">
+                <div className="text-left sm:text-right space-y-[0.2em]">
                   <div className="num text-[1.05em] font-semibold text-ink">
                     {receiptData.receiptId}
                   </div>
@@ -207,18 +207,18 @@ export function ReceiptView() {
                 {receiptData.cancelled && receiptData.renewalOff === true ? (
                   <>
                     <CircleCheck size="1.45em" strokeWidth={2.2} className="text-verified shrink-0" />
-                    <span className="font-[family-name:var(--font-sign)] text-[2.05em] font-semibold uppercase tracking-[0.02em] text-verified">
+                    <span className="font-[family-name:var(--font-sign)] text-[1.35em] sm:text-[2.05em] font-semibold uppercase tracking-[0.02em] text-verified">
                       CANCELLED — RENEWAL VERIFIED OFF
                     </span>
                   </>
                 ) : receiptData.cancelled ? (
-                  <span className="font-[family-name:var(--font-sign)] text-[2.05em] font-semibold uppercase tracking-[0.02em] text-ink">
+                  <span className="font-[family-name:var(--font-sign)] text-[1.35em] sm:text-[2.05em] font-semibold uppercase tracking-[0.02em] text-ink">
                     CANCELLED — RENEWAL NOT CHECKED
                   </span>
                 ) : (
                   <>
                     <TriangleAlert size="1.45em" strokeWidth={2.2} className="text-blocked shrink-0" />
-                    <span className="font-[family-name:var(--font-sign)] text-[2.05em] font-semibold uppercase tracking-[0.02em] text-ink">
+                    <span className="font-[family-name:var(--font-sign)] text-[1.35em] sm:text-[2.05em] font-semibold uppercase tracking-[0.02em] text-ink">
                       NOT CANCELLED
                     </span>
                   </>
@@ -231,7 +231,7 @@ export function ReceiptView() {
                 <div className="space-y-[1.25em] md:border-r md:border-hairline md:pr-[2em]">
                   <section className="space-y-[0.25em]">
                     <h2 className="text-[0.85em] font-semibold uppercase tracking-[0.07em] text-ink-3">
-                      Service ended
+                      {receiptData.cancelled ? "Service ended" : "Cancellation"}
                     </h2>
                     {receiptData.cancelled ? (
                       <>
@@ -260,7 +260,7 @@ export function ReceiptView() {
 
                   <section className="space-y-[0.25em]">
                     <h2 className="text-[0.85em] font-semibold uppercase tracking-[0.07em] text-ink-3">
-                      Final payment settled
+                      {receiptData.payments.length > 0 ? "Final payment settled" : "Final payment"}
                     </h2>
                     {receiptData.payments.length > 0 ? (
                       receiptData.payments.map((p, idx) => {
@@ -299,7 +299,7 @@ export function ReceiptView() {
 
                   <section className="space-y-[0.25em]">
                     <h2 className="text-[0.85em] font-semibold uppercase tracking-[0.07em] text-ink-3">
-                      Late charge disputed
+                      {receiptData.disputes.length > 0 ? "Late charge disputed" : "Late charge"}
                     </h2>
                     {receiptData.disputes.length > 0 ? (
                       receiptData.disputes.map((d, idx) => {
@@ -341,7 +341,7 @@ export function ReceiptView() {
                       })
                     ) : (
                       <p className="lang text-[1em] text-ink-2">
-                        No charge has arrived since the cancellation, so no dispute was filed.
+                        No dispute was filed during this run.
                       </p>
                     )}
                   </section>
@@ -461,11 +461,11 @@ export function ReceiptView() {
       </div>
 
       {/* Bottom ghost action buttons */}
-      <div className="receipt-actions mt-4 flex items-center justify-center gap-3 shrink-0">
+      <div className="receipt-actions mt-4 flex flex-wrap items-center justify-center gap-3 shrink-0">
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 cursor-pointer transition-colors duration-120"
+          className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-2 min-h-[44px] lg:min-h-0 lg:py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 cursor-pointer transition-colors duration-120"
         >
           <Printer size={14} strokeWidth={1.75} />
           <span>Save as PDF</span>
@@ -474,7 +474,7 @@ export function ReceiptView() {
         <button
           type="button"
           onClick={handleCopyLink}
-          className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 cursor-pointer transition-colors duration-120"
+          className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-2 min-h-[44px] lg:min-h-0 lg:py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 cursor-pointer transition-colors duration-120"
         >
           {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
           <span>{copied ? "Copied" : "Copy link"}</span>
@@ -485,7 +485,7 @@ export function ReceiptView() {
             href={traceHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 transition-colors duration-120"
+            className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-2 min-h-[44px] lg:min-h-0 lg:py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-2 hover:text-on-obsidian hover:border-on-obsidian-2 transition-colors duration-120"
           >
             <ExternalLink size={14} strokeWidth={1.75} />
             <span>Open trace</span>
@@ -495,7 +495,7 @@ export function ReceiptView() {
             type="button"
             disabled
             title="No external TraceRoot URL in mirror mode"
-            className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-3 opacity-50 cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 border border-obsidian-line px-3 py-2 min-h-[44px] lg:min-h-0 lg:py-1.5 rounded-[2px] text-[0.8125rem] text-on-obsidian-3 opacity-50 cursor-not-allowed"
           >
             <ExternalLink size={14} strokeWidth={1.75} />
             <span>Open trace</span>

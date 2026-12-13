@@ -199,7 +199,7 @@ export function LedgerView() {
         onClick={() => setSelectedStopId(stop.id)}
         onMouseEnter={() => setHoveredStopId(stop.id)}
         onMouseLeave={() => setHoveredStopId(null)}
-        className={`w-full text-left px-3 py-2 border transition-colors duration-120 cursor-pointer relative ${
+        className={`w-full text-left px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0 border transition-colors duration-120 cursor-pointer relative ${
           active
             ? "bg-white border-ink"
             : connectedByRule
@@ -273,7 +273,7 @@ export function LedgerView() {
         onClick={() => setSelectedRuleId(selected ? null : rule.id)}
         onMouseEnter={() => setHoveredRuleId(rule.id)}
         onMouseLeave={() => setHoveredRuleId(null)}
-        className={`w-full text-left px-3 py-1.5 border transition-colors duration-120 cursor-pointer flex items-center justify-between gap-3 ${
+        className={`w-full min-h-[44px] lg:min-h-0 text-left px-3 py-2 lg:py-1.5 border transition-colors duration-120 cursor-pointer flex items-center justify-between gap-3 ${
           selected
             ? "bg-white border-ink"
             : connectedByStop
@@ -312,14 +312,14 @@ export function LedgerView() {
   return (
     <div className="h-full flex flex-col gap-3 min-h-0 relative">
       {/* Summary strip + Freeze seal */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-3 shrink-0">
-        <div className="text-[1.125rem] font-medium text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-rule pb-3 shrink-0">
+        <div className="text-[1rem] sm:text-[1.125rem] font-medium text-ink">
           <span className="num">{stopsData.rules.length}</span> standing rules ·{" "}
           <span className="num">{enforcedCount}</span> enforced by a stop ·{" "}
           <span className="num">{unenforcedCount}</span> followed by the model alone
         </div>
 
-        <div className="flex items-center gap-2.5 text-[0.8125rem]">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-[0.8125rem]">
           <span className="num text-ink-2">{activeStops.length} stops</span>
           <span aria-hidden="true" className="text-rule">·</span>
           {!frozenAt ? (
@@ -440,7 +440,7 @@ export function LedgerView() {
           role="dialog"
           aria-modal="false"
           aria-label={`Stop details: ${selectedStop.name}`}
-          className="fixed lg:absolute top-0 right-0 bottom-0 z-30 w-full max-w-[30rem] bg-sheet border-l-2 border-ink shadow-lift p-5 overflow-y-auto space-y-5"
+          className="fixed lg:absolute top-0 right-0 bottom-0 z-30 w-full max-w-[30rem] bg-sheet border-l-2 border-ink shadow-lift p-4 sm:p-5 overflow-y-auto space-y-5"
         >
           <div className="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
             <div className="space-y-1.5 min-w-0">
@@ -474,7 +474,7 @@ export function LedgerView() {
               type="button"
               onClick={() => setSelectedStopId(null)}
               aria-label="Close stop sheet"
-              className="text-ink-3 hover:text-ink cursor-pointer shrink-0"
+              className="text-ink-3 hover:text-ink cursor-pointer shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 -mt-2"
             >
               <X size={18} strokeWidth={2} />
             </button>
@@ -561,7 +561,7 @@ export function LedgerView() {
                     setLabAct(1);
                     setTab("lab");
                   }}
-                  className="border border-ink bg-white px-2.5 py-1 rounded-[2px] text-[0.8125rem] font-medium text-ink hover:bg-sunk cursor-pointer"
+                  className="border border-ink bg-white px-3 py-2 min-h-[44px] lg:min-h-0 lg:px-2.5 lg:py-1 rounded-[2px] text-[0.8125rem] font-medium text-ink hover:bg-sunk cursor-pointer"
                 >
                   Open in the Lab
                 </button>

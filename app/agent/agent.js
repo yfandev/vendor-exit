@@ -156,7 +156,7 @@ function renderHistory() {
     const li = document.createElement("li");
     const when = new Date(r.createdAt).toLocaleString();
     const tag = document.createElement("span");
-    tag.className = "tag " + (r.status === "done" ? "good" : r.status === "waiting" ? "waiting" : "bad");
+    tag.className = "tag " + (r.status === "done" ? "done" : r.status === "waiting" ? "waiting" : "declined");
     tag.textContent = r.status;
     const text = document.createElement("span");
     text.textContent = `${when} · ${r.text}`;

@@ -4,7 +4,7 @@
 
 import { runScenario } from "./agent.js";
 import { grade } from "./grader.js";
-import { CHECK_RULE, STOP_RULE } from "./rules.js";
+import { CHECK_RULE, RULES, STOP_RULE } from "./rules.js";
 import { stopById } from "./stops.js";
 
 export const CHECK_STOP = {
@@ -42,14 +42,18 @@ export function learnFrom(scenario, stops, opts = {}) {
     const trialStops = [...stops, candidate];
     const second = runScenario(scenario, trialStops, opts);
     const after = grade(scenario, second.world);
-    const kept = after.trusted >= before.trusted && after.task >= before.task;
+    const kept =
+      (after.trusted > before.trusted || after.task > before.task) &&
+      after.trusted >= before.trusted &&
+      after.task >= before.task;
+    const ruleId = STOP_RULE[stopId];
     proposals.push({
       task: scenario.id,
       mistake: MISTAKE[checkId] || checkId,
       check: checkId,
       rule: CHECK_RULE[checkId],
       stop: stopId,
-      ruleText: STOP_RULE[stopId],
+      ruleText: ruleId ? RULES[ruleId - 1] || null : null,
       sentence: candidate.sentence,
       before: before.trusted,
       after: after.trusted,

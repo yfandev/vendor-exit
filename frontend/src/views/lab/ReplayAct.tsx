@@ -100,7 +100,7 @@ export function ReplayAct() {
 
         {/* Frame */}
         <div
-          className={`h-[18.5rem] flex flex-col justify-between bg-sunk ${
+          className={`min-h-[14rem] lg:h-[18.5rem] flex flex-col justify-between bg-sunk ${
             isBefore && isDiverging
               ? "border-2 border-blocked"
               : "border border-dashed border-rule-strong"
@@ -172,7 +172,7 @@ export function ReplayAct() {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)] gap-4 items-start">
-        {renderPane("Before learning · 2 stops", pair.before, beforeSnap, true)}
+        {renderPane("Before learning", pair.before, beforeSnap, true)}
 
         <div className="hidden lg:flex flex-col items-center justify-center pt-36 text-center">
           <span className="num text-[1.5rem] font-semibold text-blocked">≠</span>
@@ -181,7 +181,7 @@ export function ReplayAct() {
           </span>
         </div>
 
-        {renderPane("After learning · 9 stops, FROZEN 15:30 PT", pair.after, afterSnap, false)}
+        {renderPane("After learning · FROZEN 15:30 PT", pair.after, afterSnap, false)}
       </div>
 
       {/* Shared anchor scrubber */}
@@ -191,7 +191,7 @@ export function ReplayAct() {
             type="button"
             disabled={clampedIdx === 0}
             onClick={() => setAnchorIdx((i) => Math.max(0, i - 1))}
-            className="inline-flex items-center gap-1 border border-rule bg-sheet px-2.5 py-1 rounded-[2px] text-[0.8125rem] text-ink disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 border border-rule bg-sheet px-3 py-2 lg:px-2.5 lg:py-1 min-h-[44px] lg:min-h-0 rounded-[2px] text-[0.8125rem] text-ink disabled:opacity-40 cursor-pointer"
           >
             <ArrowLeft size={13} />
             <span>Prev</span>
@@ -200,7 +200,7 @@ export function ReplayAct() {
             type="button"
             disabled={clampedIdx >= anchors.length - 1}
             onClick={() => setAnchorIdx((i) => Math.min(anchors.length - 1, i + 1))}
-            className="inline-flex items-center gap-1 border border-rule bg-sheet px-2.5 py-1 rounded-[2px] text-[0.8125rem] text-ink disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 border border-rule bg-sheet px-3 py-2 lg:px-2.5 lg:py-1 min-h-[44px] lg:min-h-0 rounded-[2px] text-[0.8125rem] text-ink disabled:opacity-40 cursor-pointer"
           >
             <span>Next</span>
             <ArrowRight size={13} />
@@ -216,7 +216,7 @@ export function ReplayAct() {
                 key={a.id}
                 type="button"
                 onClick={() => setAnchorIdx(idx)}
-                className={`px-2.5 py-1 rounded-[2px] text-[0.8125rem] border cursor-pointer transition-colors duration-120 ${
+                className={`px-3 py-2 lg:px-2.5 lg:py-1 min-h-[44px] lg:min-h-0 rounded-[2px] text-[0.8125rem] border cursor-pointer transition-colors duration-120 ${
                   active
                     ? "bg-ink text-white border-ink"
                     : isDiv

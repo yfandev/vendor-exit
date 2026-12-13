@@ -31,22 +31,33 @@ const get = (path, init = {}) => fetch(BASE + path, { redirect: "manual", ...ini
 
 console.log(`End to end: ${BASE}\n`);
 
-await check("the homepage is the agent page", async () => {
+await check("the homepage serves the flagship app and its JavaScript", async () => {
   const res = await get("/");
   ok(res.status === 200, `status ${res.status}`);
   const html = await res.text();
-  ok(html.includes("<title>Your agent · Vendor Exit</title>"), "wrong title");
-  ok(html.includes("Continue with GitHub"), "no GitHub button");
-  ok(html.includes("Your own agent"), "no sign-in gate");
+  ok(html.includes("<title>Vendor Exit</title>"), "wrong title");
+  ok(html.includes('<div id="root"></div>'), "missing React mount point");
+  const src = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+  ok(src, "missing frontend module");
+  const module = new URL(src, BASE);
+  ok(module.origin === HOST, "frontend module has a different origin");
+  const asset = await get(module.pathname);
+  ok(asset.status === 200, `module status ${asset.status}`);
+  ok(String(asset.headers.get("content-type")).includes("javascript"), "module type");
 });
 
-await check("/agent serves the same page", async () => {
+await check("/agent serves the sign-in gate and links back to the demo", async () => {
   const res = await get("/agent");
   ok(res.status === 200, `status ${res.status}`);
-  ok((await res.text()).includes("Your own agent"), "no gate");
+  const html = await res.text();
+  ok(html.includes("<title>Your agent · Vendor Exit</title>"), "wrong title");
+  ok(html.includes("Your own agent"), "no sign-in gate");
+  ok(html.includes('href="/auth/github?returnTo=/agent"'), "wrong GitHub link");
+  ok(html.includes('href="/auth/google?returnTo=/agent"'), "wrong Google link");
+  ok(html.includes('class="back" href="/"'), "no link back to the homepage");
 });
 
-await check("/agent/redirects to /agent", async () => {
+await check("/agent/ redirects to /agent", async () => {
   const res = await get("/agent/");
   ok([308, 303, 301].includes(res.status), `status ${res.status}`);
   ok(String(res.headers.get("location") || "").endsWith("/agent"), "wrong location");
@@ -106,6 +117,12 @@ await check("no session means no user", async () => {
   ok((await res.json()).user === null, "user was not null");
 });
 
+await check("a malformed unrelated cookie leaves the session endpoint usable", async () => {
+  const res = await get("/auth/session", { headers: { cookie: "unrelated=%" } });
+  ok(res.status === 200, `status ${res.status}`);
+  ok((await res.json()).user === null, "user was not null");
+});
+
 await check("the sign-in redirect is correct", async () => {
   const res = await get("/auth/github?returnTo=/agent");
   ok(res.status === 303, `status ${res.status}`);
@@ -119,6 +136,24 @@ await check("the sign-in redirect is correct", async () => {
   const cookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
   ok(cookies.some((c) => c.startsWith("ve_state=")), "no state cookie");
   ok(cookies.some((c) => c.includes("HttpOnly")), "state cookie is not HttpOnly");
+  ok(cookies.some((c) => c.startsWith("ve_return=%2Fagent;")), "wrong return path");
+});
+
+await check("Google sign-in honors its configuration and returns to the agent", async () => {
+  const session = await get("/auth/session");
+  const { providers } = await session.json();
+  const res = await get("/auth/google?returnTo=/agent");
+  if (!providers?.google) {
+    ok(res.status === 503, `status ${res.status} for disabled Google sign-in`);
+    return;
+  }
+  ok(res.status === 303, `status ${res.status}`);
+  const to = new URL(String(res.headers.get("location")));
+  ok(to.origin === "https://accounts.google.com", `origin ${to.origin}`);
+  ok(to.searchParams.get("redirect_uri") === `${HOST}/auth/google/callback`, "wrong redirect_uri");
+  ok(Boolean(to.searchParams.get("state")), "no state");
+  const cookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  ok(cookies.some((c) => c.startsWith("ve_return=%2Fagent;")), "wrong return path");
 });
 
 await check("the callback refuses a code it did not start", async () => {
@@ -133,6 +168,37 @@ await check("the assets are served with the right types", async () => {
   const js = await get("/agent/agent.js");
   ok(js.status === 200, `js ${js.status}`);
   ok(String(js.headers.get("content-type")).includes("javascript"), "js type");
+});
+
+await check("the homepage and agent share valid browser and home-screen icons", async () => {
+  const pages = await Promise.all(["/", "/agent"].map(async (path) => (await get(path)).text()));
+  for (const html of pages) {
+    ok(/<link rel="icon"[^>]*href="(?:\.\/|\/)favicon\.svg"/.test(html), "missing favicon");
+    ok(/<link rel="apple-touch-icon"[^>]*href="(?:\.\/|\/)apple-touch-icon\.png"/.test(html), "missing Apple touch icon");
+    ok(/<link rel="manifest"[^>]*href="(?:\.\/|\/)manifest\.webmanifest"/.test(html), "missing manifest");
+  }
+
+  const [favicon, response] = await Promise.all([get("/favicon.svg"), get("/manifest.webmanifest")]);
+  ok(favicon.status === 200 && favicon.headers.get("content-type")?.includes("image/svg+xml"), "invalid favicon response");
+  ok(response.status === 200 && /application\/(?:manifest\+)?json/.test(response.headers.get("content-type") || ""), "invalid manifest response");
+  const manifest = await response.json();
+  ok(manifest.start_url === "/", "the manifest should open the homepage");
+  const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const images = [{ src: "/apple-touch-icon.png", size: 180 }];
+
+  for (const size of [192, 512]) {
+    const icon = manifest.icons?.find((item) => item.sizes === `${size}x${size}` && item.type === "image/png");
+    ok(icon, `the manifest is missing the ${size}px PNG`);
+    images.push({ src: icon.src, size });
+  }
+
+  await Promise.all(images.map(async ({ src, size }) => {
+    const icon = await get(src);
+    ok(icon.status === 200 && icon.headers.get("content-type")?.includes("image/png"), `invalid icon response at ${src}`);
+    const png = Buffer.from(await icon.arrayBuffer());
+    ok(png.length >= 24 && png.subarray(0, 8).equals(pngSignature), `invalid PNG at ${src}`);
+    ok(png.readUInt32BE(16) === size && png.readUInt32BE(20) === size, `wrong PNG dimensions at ${src}`);
+  }));
 });
 
 await check("the vendor page the browser pays on is served at /hatchwork", async () => {
@@ -161,9 +227,12 @@ await check("the machine program is served", async () => {
   ok((await res.text()).includes("runAgent"), "not the agent program");
 });
 
-await check("sign-out is a POST", async () => {
+await check("sign-out only responds to POST and returns to the agent", async () => {
   const res = await get("/auth/signout");
   ok([404, 405].includes(res.status), `status ${res.status}`);
+  const signedOut = await get("/auth/signout", { method: "POST" });
+  ok(signedOut.status === 303, `POST status ${signedOut.status}`);
+  ok(signedOut.headers.get("location") === `${HOST}/agent`, "wrong sign-out location");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

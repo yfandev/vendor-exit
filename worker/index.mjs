@@ -34,7 +34,13 @@ function readCookies(request) {
   const out = {};
   for (const part of (request.headers.get("cookie") || "").split(";")) {
     const at = part.indexOf("=");
-    if (at > 0) out[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
+    if (at <= 0) continue;
+    try {
+      const name = part.slice(0, at).trim();
+      out[name] = decodeURIComponent(part.slice(at + 1).trim());
+    } catch {
+      // Ignore malformed values so other cookies still reach the sign-in handlers.
+    }
   }
   return out;
 }

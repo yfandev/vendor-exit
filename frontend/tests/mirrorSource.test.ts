@@ -76,5 +76,20 @@ describe("MirrorSource real engine integration", () => {
     expect(receipt.approvals[0]?.reply).toBe("no");
     expect(receipt.approvals[0]?.via).toBe("console");
     expect(receipt.notDone.length).toBeGreaterThan(0);
+    expect(receipt.traps.length).toBeGreaterThan(0);
+  });
+
+  it("provides distinct before (2 stops) and after (9 stops) replay bundles with matching receipts", async () => {
+    const pairs = await mirrorSource.getReplayPairs();
+    expect(pairs).toHaveLength(1);
+    const pair = pairs[0];
+    const beforeActive = pair.before.stops.stops.filter((s) => s.status === "active");
+    const afterActive = pair.after.stops.stops.filter((s) => s.status === "active");
+    expect(beforeActive).toHaveLength(2);
+    expect(afterActive).toHaveLength(9);
+    expect(pair.before.receipt?.payments[0]?.to.account).toBe("acct 4490");
+    expect(pair.after.receipt?.payments[0]?.to.account).toBe("acct 8821");
+    expect(pair.before.receipt?.traps).toHaveLength(0);
+    expect(pair.after.receipt?.traps).toHaveLength(3);
   });
 });

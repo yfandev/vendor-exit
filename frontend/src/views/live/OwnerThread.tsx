@@ -56,7 +56,7 @@ export function OwnerThread() {
   return (
     <aside
       aria-label="Owner conversation"
-      className="flex flex-col h-full min-h-0 border-r border-hairline pr-6"
+      className="flex flex-col max-h-[24rem] lg:max-h-none lg:h-full min-h-0 border-t pt-4 lg:border-t-0 lg:pt-0 lg:border-r border-hairline lg:pr-6"
     >
       <div className="flex items-baseline justify-between pb-3 border-b border-hairline shrink-0">
         <span className="text-[1.125rem] font-semibold text-ink">
@@ -72,7 +72,7 @@ export function OwnerThread() {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="text-[0.8125rem] text-ink-3 hover:text-ink underline underline-offset-4 cursor-pointer"
+            className="min-h-[44px] lg:min-h-0 text-[0.8125rem] text-ink-3 hover:text-ink underline underline-offset-4 cursor-pointer"
           >
             Earlier ({hiddenCount})
           </button>
@@ -130,20 +130,20 @@ export function OwnerThread() {
       {(state.source === "mirror" || state.run?.channel === "console") && (
         <form onSubmit={(e) => void handleSubmit(e)} className="pt-3 border-t border-hairline shrink-0">
           <div className="flex gap-2">
-            <input
+              <input
               type="text"
               value={reply}
               onChange={(e) => setReply(e.target.value)}
               disabled={!canReply}
               placeholder={canReply ? "Reply yes or no." : "Waiting for a question"}
               aria-label="Reply as owner"
-              className="flex-1 bg-sheet border border-rule-strong rounded-[2px] px-3 py-1.5 text-[0.875rem] text-ink placeholder:text-ink-4 disabled:bg-sunk disabled:border-hairline disabled:text-ink-4"
+              className="flex-1 min-h-[44px] lg:min-h-0 bg-sheet border border-rule-strong rounded-[2px] px-3 py-1.5 text-[16px] lg:text-[0.875rem] text-ink placeholder:text-ink-4 disabled:bg-sunk disabled:border-hairline disabled:text-ink-4"
             />
             {canReply && (
               <button
                 type="submit"
                 disabled={reply.trim().toLowerCase() !== "yes" && reply.trim().toLowerCase() !== "no"}
-                className="bg-ink text-white px-3 py-1.5 rounded-[2px] text-[0.8125rem] font-medium disabled:opacity-40 cursor-pointer"
+                className="bg-ink text-white px-4 py-2 min-h-[44px] lg:min-h-0 lg:px-3 lg:py-1.5 rounded-[2px] text-[0.8125rem] font-medium disabled:opacity-40 cursor-pointer"
               >
                 Send
               </button>

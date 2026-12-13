@@ -74,7 +74,7 @@ function FloorBar({
         />
       </div>
 
-      <div className="flex items-center justify-between text-[0.8125rem] text-ink-2">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[0.8125rem] text-ink-2">
         <span className="num">{formatMoney(floor)} floor</span>
         <span className={`num ${belowFloor ? "text-blocked font-semibold" : "text-ink-2"}`}>
           {belowFloor
@@ -120,7 +120,7 @@ export function ApprovalHold() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="col-span-2 bg-sheet border border-rule shadow-lift flex flex-col justify-between min-h-0 overflow-hidden"
+      className="lg:col-span-2 order-first lg:order-none bg-sheet border border-rule shadow-lift flex flex-col justify-between min-h-0 overflow-hidden"
     >
       {/* 1. Amber / Verified / Neutral State Band */}
       <StateBand
@@ -128,28 +128,28 @@ export function ApprovalHold() {
         word={bandWord}
         right={
           !resolution ? (
-            <div className="flex items-center gap-2 text-[1rem] font-medium text-ink">
+            <div className="flex items-center gap-2 text-[0.9375rem] lg:text-[1rem] font-medium text-ink">
               <span>waiting</span>
               <Timer startedAt={request.asked.at} running={!still} />
             </div>
           ) : (
-            <span className="num text-[0.9375rem]">
+            <span className="num text-[0.875rem] lg:text-[0.9375rem]">
               {resolution.via} · {formatPacificClockOnly(resolution.at)}
             </span>
           )
         }
       />
 
-      <div className="flex-1 flex flex-col justify-between p-6 min-h-0 gap-4 overflow-y-auto">
+      <div className="flex-1 flex flex-col justify-between p-4 lg:p-6 min-h-0 gap-4 overflow-y-auto">
         {/* 2. Question + 7rem Figure + Preview */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-6 items-start border-b border-hairline pb-4">
-          <div className="space-y-3">
-            <h2 className="text-[1.75rem] font-semibold tracking-[-0.015em] text-ink leading-tight">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-5 lg:gap-6 items-start border-b border-hairline pb-4">
+          <div className="space-y-3 min-w-0">
+            <h2 className="text-[1.375rem] sm:text-[1.75rem] font-semibold tracking-[-0.015em] text-ink leading-tight">
               {request.question}
             </h2>
 
             <div
-              className={`num text-[5rem] lg:text-[6.25rem] leading-none font-medium tracking-[-0.02em] text-ink ${
+              className={`num text-[clamp(2.5rem,11.5vw,5rem)] lg:text-[6.25rem] leading-none font-medium tracking-[-0.02em] text-ink ${
                 resolvedDeclined ? "line-through decoration-2" : ""
               }`}
               data-tier="20"
@@ -216,7 +216,7 @@ export function ApprovalHold() {
                         <StopGlyph kind="blocked" size="15px" />
                       </span>
                     )}
-                    <span className="text-ink truncate">
+                    <span className="text-ink sm:truncate">
                       {swapped
                         ? `${state.run?.owner.name ?? "Kai"} said yes to ${formatMoney(request.amount)}`
                         : c.sentence}
@@ -262,20 +262,20 @@ export function ApprovalHold() {
             )}
           </p>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {!resolution && (
               <>
                 <button
                   type="button"
                   onClick={() => void submitApproval("approve", "presenter", "yes")}
-                  className="bg-ink text-white px-4 py-1.5 rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-ink-2"
+                  className="bg-ink text-white px-4 py-2 min-h-[44px] rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-ink-2"
                 >
                   Approve (Y)
                 </button>
                 <button
                   type="button"
                   onClick={() => void submitApproval("decline", "presenter", "no")}
-                  className="bg-sheet text-ink border border-rule-strong px-3.5 py-1.5 rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-sunk"
+                  className="bg-sheet text-ink border border-rule-strong px-3.5 py-2 min-h-[44px] rounded-[2px] text-[0.875rem] font-medium cursor-pointer hover:bg-sunk"
                 >
                   Decline (N)
                 </button>

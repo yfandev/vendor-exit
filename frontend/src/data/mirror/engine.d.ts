@@ -76,7 +76,7 @@ declare module "@engine/learn.js" {
     check: string;
     rule?: number;
     stop: string;
-    ruleText?: number;
+    ruleText?: string | number | null;
     sentence: string;
     before: number;
     after: number;

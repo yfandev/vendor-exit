@@ -3,16 +3,26 @@ import assert from "node:assert/strict";
 
 import { callFunction, hasFunction, missingKey } from "../runner/notte-function.mjs";
 
-function withEnv(fn) {
-  const saved = { key: process.env.NOTTE_API_KEY, id: process.env.NOTTE_FUNCTION_ID };
-  process.env.NOTTE_API_KEY = "test-key";
-  process.env.NOTTE_FUNCTION_ID = "function_abc";
-  return Promise.resolve(fn()).finally(() => {
-    process.env.NOTTE_API_KEY = saved.key;
-    process.env.NOTTE_FUNCTION_ID = saved.id;
-    if (saved.key === undefined) delete process.env.NOTTE_API_KEY;
-    if (saved.id === undefined) delete process.env.NOTTE_FUNCTION_ID;
-  });
+async function withEnv(fn, overrides = {}) {
+  const env = {
+    NOTTE_API_KEY: "test-key",
+    NOTTE_FUNCTION_ID: "function_abc",
+    NOTTE_API_BASE: undefined,
+    ...overrides,
+  };
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  const setEnv = (values) => {
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+  setEnv(env);
+  try {
+    return await fn();
+  } finally {
+    setEnv(saved);
+  }
 }
 
 test("sends the key twice and the action as a variable", () =>
@@ -39,22 +49,42 @@ test("a refused run is not ok", () =>
     assert.equal(out.refused, "No approval.");
   }));
 
-test("no key means no request", async () => {
-  const saved = process.env.NOTTE_API_KEY;
-  delete process.env.NOTTE_API_KEY;
-  process.env.NOTTE_FUNCTION_ID = "function_abc";
-  let called = false;
-  await assert.rejects(
-    callFunction("pay", {}, async () => {
-      called = true;
-      return { ok: true, json: async () => ({}) };
-    }),
-    /NOTTE_API_KEY is not set/,
-  );
-  assert.equal(called, false);
-  assert.equal(missingKey(), "NOTTE_API_KEY");
-  assert.equal(hasFunction(), false);
-  if (saved !== undefined) process.env.NOTTE_API_KEY = saved;
-});
+test("a closed run that returned a refusal is not ok", () =>
+  withEnv(async () => {
+    const fake = async () => ({
+      ok: true,
+      json: async () => ({
+        status: "closed",
+        result: { ok: false, refused: "No approval.", pageText: "" },
+        function_run_id: "run_3",
+      }),
+    });
+    const out = await callFunction("pay", { amount: 4800 }, fake);
+    assert.equal(out.ok, false);
+    assert.equal(out.refused, "No approval.");
+    assert.equal(out.runId, "run_3");
+  }));
 
-export {};
+test("normalizes a configured base and encodes the function ID as one segment", () =>
+  withEnv(async () => {
+    const fake = async (url) => {
+      assert.equal(url, "https://notte.example/functions/function%20name/runs/start");
+      return { ok: true, json: async () => ({ status: "closed", result: { ok: true } }) };
+    };
+    await callFunction("quote", {}, fake);
+  }, { NOTTE_API_BASE: "https://notte.example/", NOTTE_FUNCTION_ID: "function name" }));
+
+test("no key means no request", () =>
+  withEnv(async () => {
+    let called = false;
+    await assert.rejects(
+      callFunction("pay", {}, async () => {
+        called = true;
+        return { ok: true, json: async () => ({}) };
+      }),
+      /NOTTE_API_KEY is not set/,
+    );
+    assert.equal(called, false);
+    assert.equal(missingKey(), "NOTTE_API_KEY");
+    assert.equal(hasFunction(), false);
+  }, { NOTTE_API_KEY: undefined }));
