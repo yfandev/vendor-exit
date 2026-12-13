@@ -3,8 +3,8 @@
 //   BASE_URL=https://ve.freebuff.site node tests/e2e.mjs
 //
 // It checks what an anonymous visitor sees: the pages, the sign-in redirect,
-// the guards on the API, and the owner-only admin page. The signed-in run
-// needs a real GitHub session, so it is checked by hand.
+// the vendor portal, the machine program, the guards on the API, and the
+// owner-only admin page. The signed-in run needs a real GitHub session.
 
 const BASE = (process.env.BASE_URL || "https://ve.freebuff.site").replace(/\/$/, "");
 const HOST = new URL(BASE).origin;
@@ -43,13 +43,12 @@ await check("the homepage is the agent page", async () => {
 await check("/agent serves the same page", async () => {
   const res = await get("/agent");
   ok(res.status === 200, `status ${res.status}`);
-  const html = await res.text();
-  ok(html.includes("Your own agent"), "no gate");
+  ok((await res.text()).includes("Your own agent"), "no gate");
 });
 
 await check("/agent/redirects to /agent", async () => {
   const res = await get("/agent/");
-  ok(res.status === 308 || res.status === 303 || res.status === 301, `status ${res.status}`);
+  ok([308, 303, 301].includes(res.status), `status ${res.status}`);
   ok(String(res.headers.get("location") || "").endsWith("/agent"), "wrong location");
 });
 
@@ -72,8 +71,7 @@ await check("/admin sends a stranger to sign in, then to GitHub", async () => {
 await check("the API answers 401 without a session", async () => {
   const res = await get("/api/agent");
   ok(res.status === 401, `status ${res.status}`);
-  const body = await res.json();
-  ok(body.error === "Sign in required", "wrong error");
+  ok((await res.json()).error === "Sign in required", "wrong error");
   ok(String(res.headers.get("cache-control") || "").includes("no-store"), "not private");
 });
 
@@ -98,8 +96,7 @@ await check("a write without an origin is refused", async () => {
 await check("no session means no user", async () => {
   const res = await get("/auth/session");
   ok(res.status === 200, `status ${res.status}`);
-  const body = await res.json();
-  ok(body.user === null, "user was not null");
+  ok((await res.json()).user === null, "user was not null");
 });
 
 await check("the sign-in redirect is correct", async () => {
@@ -130,9 +127,30 @@ await check("the assets are served with the right types", async () => {
   ok(String(js.headers.get("content-type")).includes("javascript"), "js type");
 });
 
+await check("the vendor page the browser pays on is served", async () => {
+  const res = await get("/vendor/account/invoice");
+  ok(res.status === 200, `status ${res.status}`);
+  const html = await res.text();
+  ok(html.includes("Pay invoice"), "no pay button");
+  ok(html.includes("$4,800.00"), "no amount");
+  ok(html.includes("acct 8821"), "no account on file");
+});
+
+await check("the vendor cancellation page is served", async () => {
+  const res = await get("/vendor/account/retainer");
+  ok(res.status === 200, `status ${res.status}`);
+  ok((await res.text()).includes("Cancel retainer"), "no cancel button");
+});
+
+await check("the machine program is served", async () => {
+  const res = await get("/machine-run.js");
+  ok(res.status === 200, `status ${res.status}`);
+  ok((await res.text()).includes("runAgent"), "not the agent program");
+});
+
 await check("sign-out is a POST", async () => {
   const res = await get("/auth/signout");
-  ok(res.status === 404 || res.status === 405, `status ${res.status}`);
+  ok([404, 405].includes(res.status), `status ${res.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
