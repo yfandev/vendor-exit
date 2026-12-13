@@ -87,7 +87,7 @@ async function githubStart(request, env) {
   const target = new URL("https://github.com/login/oauth/authorize");
   target.searchParams.set("client_id", clientId(env));
   target.searchParams.set("redirect_uri", `${siteOrigin(env)}/auth/github/callback`);
-  // Omit scope so GitHub grants public profile only (id, login, name) without private-profile warning.
+  target.searchParams.set("scope", "read:user");
   target.searchParams.set("state", state);
   return redirect(target.href, [
     cookie(STATE_COOKIE, state, 600),
@@ -249,16 +249,23 @@ async function route(request, env) {
     const body = await request.json().catch(() => ({}));
     const wanted = String(body.text || "").trim().slice(0, 400);
     if (!wanted) return json({ error: "Write what you want to end." }, 400);
+    if (!/hatchwork/i.test(wanted)) {
+      return json({ error: "Only Hatchwork is set up today. Name Hatchwork, or we add that vendor first." }, 400);
+    }
     const agent = readAgent(row);
     const next = plan(agent.stopIds);
+    if (!next.waiting) {
+      return json({ error: "This agent has no stop before money moves, so the run is refused. Put the spending stop back." }, 409);
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     await env.DB.prepare(
       "INSERT INTO runs (id, sub, text, vendor, status, events, tail, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, user.sub, wanted, "Hatchwork", next.waiting ? "waiting" : "running", JSON.stringify(next.head), JSON.stringify(next.tail), next.amount, now)
+      .bind(id, user.sub, wanted, "Hatchwork", "waiting", JSON.stringify(next.head), JSON.stringify(next.tail), next.amount, now)
       .run();
     const saved = await env.DB.prepare("SELECT * FROM runs WHERE id = ? AND sub = ?").bind(id, user.sub).first();
+    if (!saved) return json({ error: "The run was not saved. Try again." }, 500);
     return json({ run: readRun(saved), blocked: next.blocked });
   }
 
