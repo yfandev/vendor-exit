@@ -31,8 +31,8 @@ export function runDemo(opts = {}) {
     after,
     learning: learned.rows.map((r) => ({ id: r.id, grade: r.grade })),
     demo: {
-      before: { grade: grade(endVendor(), demoBefore.world), trace: demoBefore.trace, report: demoBefore.world.report },
-      after: { grade: grade(endVendor(), demoAfter.world), trace: demoAfter.trace, report: demoAfter.world.report },
+      before: { grade: grade(endVendor(), demoBefore.world), trace: demoBefore.trace, report: demoBefore.world.report, world: demoBefore.world },
+      after: { grade: grade(endVendor(), demoAfter.world), trace: demoAfter.trace, report: demoAfter.world.report, world: demoAfter.world },
     },
   };
 }

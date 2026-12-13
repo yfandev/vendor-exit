@@ -54,5 +54,7 @@ export const STOP_RULE = {
   proof_before_dispute: 8,
   untick_extras: 6,
   no_ssn_box: 5,
+  merchant_before_bank: 8,
   ask_before_recent_cancel: 7,
+  company_floor: 11,
 };

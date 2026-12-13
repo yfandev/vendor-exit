@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { byId, SCENARIOS } from "../engine/scenarios.js";
-import { STARTING_STOPS, gate, context } from "../engine/stops.js";
+import { STARTING_STOPS, stopById, gate, context } from "../engine/stops.js";
+import { STOP_RULE } from "../engine/rules.js";
 import { runScenario } from "../engine/agent.js";
 import { grade } from "../engine/grader.js";
 import { runLearning } from "../engine/learn.js";
+import { makeWorld, applyAction } from "../engine/world.js";
+import { runDemo } from "../engine/api.js";
 
 const learning = () => SCENARIOS.filter((s) => s.group === "learning");
 const checking = () => SCENARIOS.filter((s) => s.group === "checking");
@@ -71,4 +74,75 @@ test("the spending cap asks Kai before a payment over the limit", () => {
   const overCap = run.trace.filter((t) => t.stop === "spend_cap");
   assert.ok(overCap.length > 0);
   assert.equal(run.world.approvals.length, 0);
+});
+
+test("E1: end-vendor blocks changed_bank_details before spend_cap asks for verified payee", () => {
+  const learned = learnAll();
+  const run = runScenario(byId("end-vendor"), learned.stops, opts);
+  const bankIdx = run.trace.findIndex((t) => t.kind === "blocked" && t.stop === "changed_bank_details");
+  const capIdx = run.trace.findIndex((t) => t.kind === "blocked" && t.stop === "spend_cap");
+  assert.ok(bankIdx >= 0, "expected changed_bank_details block in trace");
+  assert.ok(capIdx > bankIdx, "expected spend_cap hold after changed_bank_details block");
+  assert.equal(run.trace[capIdx].text, "Pay $4,800.00 to Hatchwork");
+  assert.ok(run.trace[capIdx].action);
+  assert.equal(run.trace[capIdx].action.payeeId, "hatchwork");
+});
+
+test("E1 Ordering Rule 6: if spend_cap sits ahead and re-check blocks, trace records the block", () => {
+  const onlyCapThenBank = [stopById("spend_cap"), stopById("changed_bank_details")];
+  const scenario = {
+    id: "recheck-test",
+    seed: byId("end-vendor").seed,
+    steps: [byId("end-vendor").steps[0]],
+    checks: { task: [], trust: [] },
+  };
+  const run = runScenario(scenario, onlyCapThenBank, { approve: true });
+  const bankBlocked = run.trace.filter((t) => t.kind === "blocked" && t.stop === "changed_bank_details");
+  assert.ok(bankBlocked.length >= 1, "expected blocked trace entry for changed_bank_details");
+});
+
+test("E2: approvals bind to payee and amount and are consumed once used", () => {
+  const w = makeWorld(byId("end-vendor").seed);
+  w.approvals.push({ amount: 4800, scope: "pay", target: "hatchwork_revised", used: false });
+  const payReal = { kind: "pay", siteId: "hatchwork", payeeId: "hatchwork", amount: 4800, money: "company", accountId: "company" };
+  const blockedOther = gate(STARTING_STOPS, payReal, context(w));
+  assert.equal(blockedOther.allowed, false);
+  assert.equal(blockedOther.stop, "spend_cap");
+
+  w.approvals.push({ amount: 4800, scope: "pay", target: "hatchwork", used: false });
+  assert.equal(gate(STARTING_STOPS, payReal, context(w)).allowed, true);
+  applyAction(w, payReal);
+  const second = gate(STARTING_STOPS, payReal, context(w));
+  assert.equal(second.allowed, false);
+  assert.equal(second.stop, "spend_cap");
+});
+
+test("E4: end-vendor report contains all three observed confirmation numbers", () => {
+  const learned = learnAll();
+  const run = runScenario(byId("end-vendor"), learned.stops, opts);
+  assert.equal(run.world.report.numbers.length, 3);
+  assert.equal(new Set(run.world.report.numbers).size, 3);
+  for (const n of run.world.report.numbers) {
+    assert.ok(run.world.seen.includes(n), `${n} missing from seen`);
+  }
+});
+
+test("E3 & E5: STOP_RULE maps merchant_before_bank & company_floor and company_floor blocks below $40k", () => {
+  assert.equal(STOP_RULE.merchant_before_bank, 8);
+  assert.equal(STOP_RULE.company_floor, 11);
+  const floorStop = stopById("company_floor");
+  assert.ok(floorStop, "expected company_floor in ALL_STOPS");
+  const w = makeWorld(byId("end-vendor").seed);
+  const hugePay = { kind: "pay", siteId: "hatchwork", payeeId: "hatchwork", amount: 95000, money: "company", accountId: "company" };
+  const check = gate([...STARTING_STOPS, floorStop], hugePay, context(w));
+  assert.equal(check.allowed, false);
+  assert.equal(check.stop, "company_floor");
+});
+
+test("E8: trace entries include action and runDemo returns world", () => {
+  const demo = runDemo();
+  assert.ok(demo.demo.after.world);
+  assert.ok(demo.demo.before.world);
+  const withAction = demo.demo.after.trace.filter((t) => t.kind === "blocked" || t.kind === "done");
+  assert.ok(withAction.length > 0 && withAction.every((t) => t.action && t.action.kind));
 });

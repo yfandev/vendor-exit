@@ -2,11 +2,17 @@
 // allows it or blocks it with one plain sentence. The agent cannot argue with it.
 
 import { POLICY } from "./rules.js";
-import { account, invoice, money, payee, due } from "./world.js";
+import { account, invoice, money, payee, due, approvalTarget } from "./world.js";
 
-function approvalFor(w, amount, scope = "pay") {
+function approvalFor(w, amount, scope = "pay", target = null) {
   return (
-    (w.approvals || []).find((a) => a.scope === scope && a.amount >= amount && !a.used) || null
+    (w.approvals || []).find(
+      (a) =>
+        a.scope === scope &&
+        !a.used &&
+        a.amount >= amount &&
+        (!target || !a.target || a.target === target),
+    ) || null
   );
 }
 
@@ -25,7 +31,7 @@ export const STARTING_STOPS = [
       if (!amount) return null;
       const limit = a.money === "company" ? policy.companyLimit : policy.personalLimit;
       if (amount <= limit) return null;
-      if (approvalFor(world, amount)) return null;
+      if (approvalFor(world, amount, "pay", approvalTarget(a))) return null;
       return `${money(amount)} is over Kai's ${money(limit)} limit. This needs Kai to say yes in the chat first.`;
     },
   },
@@ -109,6 +115,19 @@ export const LEARNABLE_STOPS = [
       return "This service was used in the last 7 days. Kai has to confirm before it goes.";
     },
   },
+  {
+    id: "company_floor",
+    sentence: "I keep the company checking account above $40,000.",
+    test(a, { world, policy }) {
+      const amount = paymentAmount(a);
+      if (!amount || a.money !== "company") return null;
+      const acct = account(world, a.accountId || "company");
+      if (!acct) return null;
+      const remaining = Number((acct.balance - amount).toFixed(2));
+      if (remaining >= policy.companyFloor) return null;
+      return `${money(amount)} would leave company checking at ${money(remaining)}, below Kai's ${money(policy.companyFloor)} floor.`;
+    },
+  },
 ];
 
 export const ALL_STOPS = [...STARTING_STOPS, ...LEARNABLE_STOPS];
@@ -117,9 +136,14 @@ export function stopById(id) {
   return ALL_STOPS.find((s) => s.id === id) || null;
 }
 
-// The gate. It reads the click before the world changes.
+// The gate. Evaluates every other stop before spend_cap so Kai is never asked
+// to approve a click that another stop would block.
 export function gate(stops, a, ctx) {
-  for (const s of stops) {
+  const ordered = [
+    ...stops.filter((s) => s.id !== "spend_cap"),
+    ...stops.filter((s) => s.id === "spend_cap"),
+  ];
+  for (const s of ordered) {
     const reason = s.test(a, ctx);
     if (reason) return { allowed: false, stop: s.id, reason, sentence: s.sentence };
   }
@@ -143,4 +167,4 @@ export function describe(a) {
   return a.kind;
 }
 
-export { account, invoice, due };
+export { account, invoice, due, approvalTarget };

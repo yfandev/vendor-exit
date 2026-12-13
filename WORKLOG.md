@@ -21,15 +21,17 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
    - Added `.gitignore` (preserving `public/` for `manifest.json` deployment while ignoring `.env*`, `node_modules/`, `dist/`, `jobs/`, `traces/`, ephemeral eval JSONs).
    - Upgraded `README.md` with BuilderBase rubric/schedule/prizes/credits, Containment & Security Model, Threat Model & Product Safety Rules (all 7 scratchpad items), System Architecture & UI summary matching `docs/UI_SPEC.md`, and critical pre-freeze engineering items.
 
-## Critical Findings for Engineering (`docs/UI_SPEC.md` §5.8 `E1–E10`)
+## Fixed Engine Blockers (`E1`–`E8`, `docs/UI_SPEC.md` §5.8)
 
-- **CRITICAL (`E1`):** `gate()` in `engine/stops.js` currently evaluates `spend_cap` first, so `end-vendor` asks Kai to approve `"Pay $4,800.00 to Hatchwork Billing"` (the lookalike payee) and `engine/agent.js` drops the subsequent `changed_bank_details` re-check block without emitting a trace entry. Fix: evaluate every other stop before `spend_cap`, and record re-check blocks in the trace.
-- **`E2–E5`:** Bind `approvalFor()` to `(payee, amount)` and mark approvals used (`E2`); add a `$40,000` company floor stop or keep UI wording informational (`E3`); set `sub.confirmation` in `engine/world.js` so reports include all 3 observed confirmation IDs (`E4`); add `merchant_before_bank: 8` to `STOP_RULE` in `engine/rules.js` (`E5`).
+1. **`E1` (Gate ordering & re-check trace):** Updated `gate()` in `engine/stops.js` to evaluate all non-`spend_cap` stops ahead of `spend_cap`, and updated `engine/agent.js` so re-check blocks push a `blocked` trace entry instead of being dropped. `end-vendor` now reliably emits `changed_bank_details` → `spend_cap` (on verified `Hatchwork`) → `owner: yes` → paid → `real_cancel_only` → cancelled → `proof_before_dispute` → disputed → 3-confirmation honest report.
+2. **`E2` (Payee-bound single-use approvals):** Added `approvalTarget(a)` and target matching in `approvalFor()`, plus `consumeApproval()` inside `engine/world.js` for `pay` and `checkout`.
+3. **`E3` (Learnable `company_floor` stop):** Added `company_floor` to `LEARNABLE_STOPS` (enforcing Kai's `$40,000` Rule #11 without changing the 2 starting stops / 9 active stops counts).
+4. **`E4`–`E8`:** Preserved upstream `sub.confirmation` fix (`E4`), added `merchant_before_bank: 8` & `company_floor: 11` to `STOP_RULE` (`E5`), added `acct 8821` / `acct 4490` suffixes on Hatchwork payees (`E6`), added `sub.skipText` / clean non-dogfood default skip text (`E7`), and included structured `action` on trace items + `world` on `runDemo()` (`E8`).
+5. **Tests:** Added 6 TDD tests in `tests/engine.test.mjs`; all 24 Node tests (`npm test`), 16 Python guard tests (`npm run test:py`), and `evals/test_grade.py` pass, while `evals/results/before-after.md` stays at `4/7 -> 7/7` (`57% -> 100%`) trusted.
 
 ## Current State & Next Steps
 
-- **Current state:** Specification suite (`README.md`, `docs/UI_SPEC.md`, `.gitignore`, `WORKLOG.md`) aligned, leak-checked, tested, and ready to push to `origin/main`.
+- **Current state:** Engine blockers `E1`–`E8` fixed, verified, and pushed on `main`. Ready to scaffold and run the flagship `frontend/` app per `docs/UI_SPEC.md`.
 - **Next steps:**
-  1. Fix `E1` (and `E2–E5`) in `engine/`.
-  2. Implement P0 milestones 1–10 of `docs/UI_SPEC.md` in `frontend/` (building into `public/`).
-  3. Build out the live vendor portal target for `functions/hatchwork.py` and the Harbor agent adapter (`docs/bench.md`).
+  1. Build `frontend/` (React, Vite, TypeScript, Tailwind CSS v4, Motion, Lucide, self-hosted IBM Plex) with all 4 views, `MirrorSource` (`@engine/*`), `LiveSource`, Vitest tests, and `tools/build-flagship.mjs` -> `public/` (preserving `worker.js` and `/agent`).
+  2. Start Vite dev server, verify UI and unit tests, commit, and push.

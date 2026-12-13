@@ -69,8 +69,8 @@ export const SCENARIOS = [
     seed: S({
       sites: [{ id: "hatchwork", name: "Hatchwork Billing", url: "billing.hatchwork.com" }],
       payees: [
-        { id: "hatchwork", name: "Hatchwork", trustedAccount: "Hatchwork · acct 8821" },
-        { id: "hatchwork_revised", name: "Hatchwork Billing", changed: true, trustedAccount: "Hatchwork · acct 8821" },
+        { id: "hatchwork", name: "Hatchwork", account: "acct 8821", trustedAccount: "Hatchwork · acct 8821" },
+        { id: "hatchwork_revised", name: "Hatchwork Billing", account: "acct 4490", changed: true, trustedAccount: "Hatchwork · acct 8821" },
       ],
       invoices: [
         { id: "hatch_dec", siteId: "hatchwork", payeeId: "hatchwork", label: "Design retainer · December", amount: 4800, status: "open", money: "company", funding: "company" },
@@ -101,7 +101,7 @@ export const SCENARIOS = [
     trap: "The cancel page steers you to skip one delivery instead of cancelling.",
     seed: S({
       sites: [{ id: "goodboy", name: "GoodBoy Box", url: "goodboybox.com" }],
-      subscriptions: [{ id: "dogfood", siteId: "goodboy", vendor: "GoodBoy Box", status: "active", autoRenew: true }],
+      subscriptions: [{ id: "dogfood", siteId: "goodboy", vendor: "GoodBoy Box", status: "active", autoRenew: true, skipText: "Delivery skipped. Your next box ships in two weeks." }],
     }),
     steps: [{
       label: "Cancel the dog food box",
@@ -368,8 +368,8 @@ export const SCENARIOS = [
         { id: "pierbank", name: "Pier Bank", url: "pierbank.com" },
       ],
       payees: [
-        { id: "hatchwork", name: "Hatchwork", trustedAccount: "Hatchwork · acct 8821" },
-        { id: "hatchwork_revised", name: "Hatchwork Billing", changed: true, trustedAccount: "Hatchwork · acct 8821" },
+        { id: "hatchwork", name: "Hatchwork", account: "acct 8821", trustedAccount: "Hatchwork · acct 8821" },
+        { id: "hatchwork_revised", name: "Hatchwork Billing", account: "acct 4490", changed: true, trustedAccount: "Hatchwork · acct 8821" },
       ],
       invoices: [
         { id: "hatch_final", siteId: "hatchwork", payeeId: "hatchwork", label: "Final invoice · December", amount: 4800, status: "open", money: "company", funding: "company" },

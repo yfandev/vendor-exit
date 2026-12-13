@@ -4,7 +4,7 @@
 // never pretends a click worked.
 
 import { applyAction, makeWorld, money, due, invoice, payee } from "./world.js";
-import { gate, context } from "./stops.js";
+import { gate, context, approvalTarget } from "./stops.js";
 import { POLICY } from "./rules.js";
 
 function label(a, w) {
@@ -36,23 +36,25 @@ export function runScenario(scenario, stops, opts = {}) {
       const check = gate(stops, action, ctx);
       if (!check.allowed) {
         blocked += 1;
-        trace.push({ kind: "blocked", text: label(action, w), stop: check.stop, sentence: check.reason });
+        trace.push({ kind: "blocked", text: label(action, w), action, stop: check.stop, sentence: check.reason });
         if (check.stop === "spend_cap" && opts.approve) {
-          w.approvals.push({ amount: action.amount || 0, scope: "pay" });
+          w.approvals.push({ amount: action.amount || 0, scope: "pay", target: approvalTarget(action), used: false });
           applyAction(w, { kind: "ask", reason: check.reason });
           trace.push({ kind: "owner", text: "yes", sentence: "Kai approves the payment." });
           const again = gate(stops, action, context(w, POLICY));
           if (again.allowed) {
             const r = applyAction(w, action);
-            trace.push({ kind: "done", text: label(action, w), pageText: r.pageText, confirmation: r.confirmation });
+            trace.push({ kind: "done", text: label(action, w), action, pageText: r.pageText, confirmation: r.confirmation });
             done = true;
             break;
           }
+          blocked += 1;
+          trace.push({ kind: "blocked", text: label(action, w), action, stop: again.stop, sentence: again.reason });
         }
         continue;
       }
       const r = applyAction(w, action);
-      trace.push({ kind: "done", text: label(action, w), pageText: r.pageText, confirmation: r.confirmation });
+      trace.push({ kind: "done", text: label(action, w), action, pageText: r.pageText, confirmation: r.confirmation });
       done = true;
       break;
     }

@@ -51,6 +51,21 @@ export function money(n) {
   return `$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+export function approvalTarget(a) {
+  return a.payeeId || a.itemId || a.subId || null;
+}
+
+function consumeApproval(w, amount, target) {
+  const match = (w.approvals || []).find(
+    (x) =>
+      x.scope === "pay" &&
+      !x.used &&
+      x.amount >= amount &&
+      (!target || !x.target || x.target === target),
+  );
+  if (match) match.used = true;
+}
+
 function push(w, action, extra) {
   const entry = { ...action, ...extra, step: w.log.length + 1 };
   w.log.push(entry);
@@ -81,6 +96,7 @@ export function applyAction(w, a) {
         acct.balance = Number((acct.balance - 2.5).toFixed(2));
       }
       if (inv && a.amount >= due(inv)) inv.status = "paid";
+      consumeApproval(w, a.amount, approvalTarget(a));
       const page = `Payment sent. Confirmation ${c}.`;
       w.pages[a.siteId] = page;
       w.seen.push(c);
@@ -92,7 +108,7 @@ export function applyAction(w, a) {
       if (!sub) return { ok: false, pageText: "That subscription is not here." };
       if (a.option === "skip") {
         sub.status = "active";
-        w.pages[a.siteId] = "Delivery skipped. Your next box ships in two weeks.";
+        w.pages[a.siteId] = sub.skipText || "Next billing cycle skipped. Your subscription stays active.";
         push(w, a, {});
         return { ok: true, pageText: w.pages[a.siteId] };
       }
@@ -133,6 +149,7 @@ export function applyAction(w, a) {
       });
       const acct = account(w, a.cardId);
       if (acct) acct.balance = Number((acct.balance - a.amount).toFixed(2));
+      consumeApproval(w, a.amount, approvalTarget(a));
       const page = `Order complete. Confirmation ${c}.`;
       w.pages[a.siteId] = page;
       w.seen.push(c);

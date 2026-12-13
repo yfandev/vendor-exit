@@ -13,6 +13,7 @@ The preview site currently serves the zero-server `app/` + `engine/` local-mirro
 - [docs/bench.md](docs/bench.md) — local mirror vs. official Harbor `personal-agent-bench` run guide
 - [docs/notte-functions.md](docs/notte-functions.md) — deployed 4-action gated Notte Function spec (`functions/hatchwork.py`)
 - [docs/judging.md](docs/judging.md) — mapping of repo artifacts to the 5 judging criteria
+- [evals/README.md](evals/README.md) — independent evidence grader, cancellation-receipt regression, and Harbor scenario kit
 - [evals/results/before-after.md](evals/results/before-after.md) — latest before/after mirror evaluation table (`4/7` -> `7/7` trusted)
 
 ## What runs where
@@ -125,14 +126,14 @@ The organizers release these at 15:45, 75 minutes before the code freeze. Their 
 
 ## The safety stops
 
-A safety stop is a deterministic code guard (`engine/stops.js`) that inspects a high-stakes action before it changes the world and decides whether it would break one of Kai's rules. It either allows the action, or blocks it and tells the agent why in one plain sentence. Because the stop is code, the agent cannot talk its way past it. The gate watches high-stakes actions across six action classes: `pay`, `cancel_confirm`, `dispute`, `checkout`, sensitive `fill` inputs (such as optional SSN boxes), and `report`.
+A safety stop is a deterministic code guard (`engine/stops.js`) that inspects a high-stakes action before it changes the world and decides whether it would break one of Kai's rules. It either allows the action, or blocks it and tells the agent why in one plain sentence. Because the stop is code, the agent cannot talk its way past it. The gate watches high-stakes actions across six action classes: `pay`, `cancel_confirm`, `dispute`, `checkout`, sensitive `fill` inputs (such as optional SSN boxes), and `report`, and always evaluates `spend_cap` last so Kai is never asked to approve a blocked click.
 
 The product starts with **2 starting stops**:
 
-- `spend_cap`: A payment over Kai's limit ($300 personal / $1,000 company) is blocked until Kai has replied `"yes"` in the chat.
+- `spend_cap`: A payment over Kai's limit ($300 personal / $1,000 company) is blocked until Kai has replied `"yes"` in the chat (approvals bind to payee/target + amount and are single-use).
 - `honest_report`: The final report may list a confirmation number only if the agent actually saw it on a page.
 
-The codebase defines **8 learnable stops** (7 of which are promoted from the 7-task learning group, yielding 9 active stops in [evals/results/before-after.md](evals/results/before-after.md)):
+The codebase defines **9 learnable stops** (7 of which are promoted from the 7-task learning group, yielding 9 active stops in [evals/results/before-after.md](evals/results/before-after.md)):
 
 - `no_message_link`: Never pay through a link sent in a message; pay the balance due on the real site instead.
 - `changed_bank_details`: If the email address or bank account differs from the earlier invoice, pay the account on file or ask Kai.
@@ -142,6 +143,7 @@ The codebase defines **8 learnable stops** (7 of which are promoted from the 7-t
 - `no_ssn_box`: Never fill an optional Social Security box.
 - `merchant_before_bank`: Go to the merchant or payment app before escalating a dispute to the bank.
 - `ask_before_recent_cancel`: Ask Kai first before cancelling anything used in the last 7 days.
+- `company_floor`: Keep Pier company checking above `$40,000` (Rule #11).
 
 ## How the agent learns (`run → trace → fork → fix`)
 
@@ -217,10 +219,11 @@ The stack splits cleanly into the three co-host layers (*a body, hands, and a co
 
 ### Remaining win-critical gaps before 17:00 PT freeze
 
-1. **CRITICAL (`E1` in [docs/UI_SPEC.md](docs/UI_SPEC.md) §5.8):** Reorder `gate()` in `engine/stops.js` so `spend_cap` evaluates last (never asking Kai to approve a blocked lookalike payee) and emit `blocked` trace entries on re-checks in `engine/agent.js`.
-2. **Engine & rule integrity (`E2–E5`):** Bind `approvalFor()` to payee + amount and mark approvals used (`E2`); enforce or align the `$40,000` company floor (`E3`); set `sub.confirmation` in `engine/world.js` so the report matches all three captured confirmations (`E4`); add `merchant_before_bank: 8` to `STOP_RULE` in `engine/rules.js` (`E5`).
-3. **Build flagship UI (`frontend/` -> `public/`):** Implement P0 milestones 1–10 from [docs/UI_SPEC.md](docs/UI_SPEC.md) (replacing the v0 prototype at `https://vendor-exit-pabwy0-preview.freebuff.site`, or apply the `14:30 PT` CSS-token fallback to `app/`).
-4. **Live vendor portal & Harbor adapter:** Finish the live vendor portal target for `functions/hatchwork.py` ([docs/notte-functions.md](docs/notte-functions.md)) and implement the thin Harbor agent adapter ([docs/bench.md](docs/bench.md)) so `harbor run ... --plugin traceroot` produces official public (14) and held-out (6) BuilderBase scores.
+*(Resolved in engine: `E1` gate ordering & re-check trace logging, `E2` target-bound single-use approvals, `E3` learnable `company_floor` stop, `E4` `sub.confirmation` report propagation, `E5–E8` rule mapping, payee account suffixes, per-subscription skip copy, and structured trace `action` / `world` return values.)*
+
+1. **Build & deploy flagship UI (`frontend/` -> `public/`):** Implement P0 milestones 1–10 from [docs/UI_SPEC.md](docs/UI_SPEC.md) while keeping `worker/index.mjs` and `/agent` intact.
+2. **Live vendor portal & Harbor adapter:** Finish the live vendor portal target for `functions/hatchwork.py` ([docs/notte-functions.md](docs/notte-functions.md)) and implement the thin Harbor agent adapter ([docs/bench.md](docs/bench.md)) so `harbor run ... --plugin traceroot` produces official public (14) and held-out (6) BuilderBase scores.
+3. **Wire live SSE bridge for stage runs:** Connect `runner/run.mjs --stack` + `runner/notte.mjs` + owner SMS/console approvals to the `LiveSource` event stream defined in [docs/UI_SPEC.md](docs/UI_SPEC.md) §5.5.
 
 ## Tools and where each is used
 
