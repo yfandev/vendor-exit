@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { previewCursorCancellation, submitCursorCancellation } from "../runner/cursor-cancel.mjs";
+import {
+  previewCursorCancellation,
+  previewCursorRetention,
+  submitCursorCancellation,
+  submitCursorRetention,
+} from "../runner/cursor-cancel.mjs";
 
 const now = Date.parse("2026-12-13T18:00:00Z");
 const expectedTarget = {
@@ -199,4 +204,166 @@ test("a scheduled status with the wrong effective date does not verify cancellat
   });
   assert.equal(result.status, "unverified");
   assert.equal(submitted, true);
+});
+
+const offer = {
+  nextPriceMinor: 3188,
+  afterPriceMinor: 6375,
+  discountedInvoices: 1,
+  samePlan: true,
+};
+const beforeRetention = {
+  ...before,
+  price: "$63.75 per month",
+  interval: "month",
+  currency: "USD",
+  regularPriceMinor: 6375,
+  offer: true,
+  retention: offer,
+};
+
+async function approveRetention(browser) {
+  const preview = await previewCursorRetention(browser, expectedTarget, now);
+  assert.equal(preview.status, "ready");
+  assert.ok(preview.approval);
+  return { ...preview.approval, decision: "accept-retention" };
+}
+
+test("retention verifies a lower next invoice with the same plan and regular price", async (t) => {
+  const journalDir = await makeJournal(t);
+  let redeemed = 0;
+  const browser = {
+    read: async () => redeemed
+      ? { ...beforeRetention, offer: false, retention: null, nextPriceMinor: 3188 }
+      : beforeRetention,
+    redeem: async () => { redeemed += 1; },
+  };
+  const approval = await approveRetention(browser);
+  const result = await submitCursorRetention({ browser, expectedTarget, approval, journalDir, now });
+  assert.equal(result.status, "retained");
+  assert.equal(redeemed, 1);
+});
+
+test("retention preview requires a one-invoice discount and complete same-plan billing facts", async (t) => {
+  for (const [name, changes] of [
+    ["two discounted invoices", { retention: { ...offer, discountedInvoices: 2 } }],
+    ["different plan", { retention: { ...offer, samePlan: false } }],
+    ["higher price after the discount", { retention: { ...offer, afterPriceMinor: 6500 } }],
+    ["no savings", { retention: { ...offer, nextPriceMinor: 6375 } }],
+    ["missing discounted price", { retention: { ...offer, nextPriceMinor: undefined } }],
+    ["missing regular amount", { regularPriceMinor: undefined }],
+    ["missing currency", { currency: undefined }],
+    ["missing renewal date", { renewalDate: undefined }],
+    ["missing billing interval", { interval: undefined }],
+  ]) {
+    await t.test(name, async () => {
+      const browser = { read: async () => ({ ...beforeRetention, ...changes }) };
+      const result = await previewCursorRetention(browser, expectedTarget, now);
+      assert.equal(result.status, "blocked");
+      assert.equal(result.approval, undefined);
+    });
+  }
+});
+
+test("retention refuses before clicking when the approved billing or offer terms change", async (t) => {
+  for (const [name, changes] of [
+    ["discounted price changes", { retention: { ...offer, nextPriceMinor: 4000 } }],
+    ["regular price changes", { regularPriceMinor: 6500, retention: { ...offer, afterPriceMinor: 6500 } }],
+    ["plan changes", { plan: "Cursor Ultra" }],
+    ["billing switches to annual", { interval: "year" }],
+    ["offer expands to two invoices", { retention: { ...offer, discountedInvoices: 2 } }],
+    ["offer disappears", { offer: false, retention: null }],
+  ]) {
+    await t.test(name, async (testContext) => {
+      const journalDir = await makeJournal(testContext);
+      let current = beforeRetention;
+      let redeemed = 0;
+      const browser = {
+        read: async () => current,
+        redeem: async () => { redeemed += 1; },
+      };
+      const approval = await approveRetention(browser);
+      current = { ...beforeRetention, ...changes };
+      const result = await submitCursorRetention({ browser, expectedTarget, approval, journalDir, now });
+      assert.equal(result.status, "blocked");
+      assert.equal(redeemed, 0);
+    });
+  }
+});
+
+test("a discount message without matching billing readback cannot verify retention", async (t) => {
+  for (const [name, changes] of [
+    ["different next invoice", { nextPriceMinor: 4000 }],
+    ["annual readback", { interval: "year" }],
+    ["different renewal date", { renewalDate: "2027-02-13" }],
+    ["different currency", { currency: "EUR" }],
+    ["different regular price", { regularPriceMinor: 6500 }],
+  ]) {
+    await t.test(name, async (testContext) => {
+      const journalDir = await makeJournal(testContext);
+      let redeemed = false;
+      const browser = {
+        read: async () => redeemed
+          ? {
+              ...beforeRetention, offer: false, retention: null, nextPriceMinor: 3188, ...changes,
+            }
+          : beforeRetention,
+        async redeem() {
+          redeemed = true;
+          return { status: "retained" };
+        },
+      };
+      const approval = await approveRetention(browser);
+      const result = await submitCursorRetention({ browser, expectedTarget, approval, journalDir, now });
+      assert.equal(result.status, "unverified");
+      assert.equal(redeemed, true);
+    });
+  }
+});
+
+test("a timed-out redemption is never clicked twice", async (t) => {
+  const journalDir = await makeJournal(t);
+  let redeemed = 0;
+  const browser = {
+    read: async () => beforeRetention,
+    async redeem() {
+      redeemed += 1;
+      throw new Error("timed out after sending the click");
+    },
+  };
+  const approval = await approveRetention(browser);
+  const first = await submitCursorRetention({ browser, expectedTarget, approval, journalDir, now });
+  assert.equal(first.status, "unverified");
+  const retry = await submitCursorRetention({
+    browser: { ...browser }, expectedTarget, approval, journalDir, now,
+  });
+  assert.ok(["blocked", "unverified"].includes(retry.status));
+  assert.equal(redeemed, 1);
+});
+
+test("an uncertain redemption blocks cancellation of the same subscription in the same journal", async (t) => {
+  const journalDir = await makeJournal(t);
+  const retentionBrowser = {
+    read: async () => beforeRetention,
+    async redeem() {
+      throw new Error("response lost");
+    },
+  };
+  const retentionApproval = await approveRetention(retentionBrowser);
+  const retention = await submitCursorRetention({
+    browser: retentionBrowser, expectedTarget, approval: retentionApproval, journalDir, now,
+  });
+  assert.equal(retention.status, "unverified");
+
+  let cancelled = 0;
+  const cancellationBrowser = {
+    read: async () => ({ ...beforeRetention, offer: false, retention: null }),
+    submit: async () => { cancelled += 1; },
+  };
+  const cancellationApproval = await approve(cancellationBrowser);
+  const cancellation = await submitCursorCancellation({
+    browser: cancellationBrowser, expectedTarget, approval: cancellationApproval, journalDir, now,
+  });
+  assert.ok(["blocked", "unverified"].includes(cancellation.status));
+  assert.equal(cancelled, 0);
 });

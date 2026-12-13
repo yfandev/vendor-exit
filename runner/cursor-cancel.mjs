@@ -99,12 +99,16 @@ async function claim(journalDir, terms, now) {
   }
 }
 
+function validApproval(approval, decision, now) {
+  return approval?.decision === decision && approval.terms
+    && Number.isFinite(approval.reviewedAt) && Number.isFinite(now)
+    && approval.reviewedAt <= now && now - approval.reviewedAt <= REVIEW_TTL_MS;
+}
+
 export async function submitCursorCancellation({
   browser, expectedTarget, approval, journalDir, now = Date.now(),
 }) {
-  if (approval?.decision !== "cancel-renewal" || !approval.terms
-    || !Number.isFinite(approval.reviewedAt) || !Number.isFinite(now)
-    || approval.reviewedAt > now || now - approval.reviewedAt > REVIEW_TTL_MS) {
+  if (!validApproval(approval, "cancel-renewal", now)) {
     return blocked("A current, explicit approval to cancel renewal is required.");
   }
 
@@ -136,4 +140,85 @@ export async function submitCursorCancellation({
   if (page.state === "cancel_scheduled") return { status: "scheduled", date: page.cancellationDate };
   if (page.state === "cancelled") return { status: "cancelled", date: page.cancellationDate };
   return unverified();
+}
+
+function monthlyPlan(page) {
+  if (page.state !== "renewing" || page.pendingDowngrade !== false || page.interval !== "month"
+    || !field(page.plan) || !/^[A-Z]{3}$/.test(page.currency ?? "")
+    || !Number.isSafeInteger(page.regularPriceMinor) || page.regularPriceMinor <= 0
+    || !validDate(page.renewalDate)) {
+    return null;
+  }
+  return {
+    plan: page.plan.trim(),
+    interval: page.interval,
+    currency: page.currency,
+    regularPriceMinor: page.regularPriceMinor,
+    renewalDate: page.renewalDate,
+  };
+}
+
+export async function previewCursorRetention(browser, expectedTarget, now = Date.now()) {
+  const { page, ...problem } = await readTarget(browser, expectedTarget);
+  if (!page) return problem;
+  const plan = monthlyPlan(page);
+  const offer = page.retention;
+  if (!plan || !offer || offer.samePlan !== true || offer.discountedInvoices !== 1
+    || offer.afterPriceMinor !== plan.regularPriceMinor
+    || !Number.isSafeInteger(offer.nextPriceMinor) || offer.nextPriceMinor <= 0
+    || offer.nextPriceMinor >= plan.regularPriceMinor || !Number.isFinite(now)) {
+    return blocked("The offer does not establish a discount on one invoice of the same monthly plan.");
+  }
+  return {
+    status: "ready",
+    approval: {
+      terms: {
+        origin: page.origin,
+        account: accountKey(page.account),
+        subscription: page.subscription,
+        session: page.session,
+        ...plan,
+        nextPriceMinor: offer.nextPriceMinor,
+        discountedInvoices: offer.discountedInvoices,
+      },
+      reviewedAt: now,
+    },
+  };
+}
+
+export async function submitCursorRetention({
+  browser, expectedTarget, approval, journalDir, now = Date.now(),
+}) {
+  if (!validApproval(approval, "accept-retention", now)) {
+    return blocked("A current, explicit decision to accept this retention offer is required.");
+  }
+
+  const current = await previewCursorRetention(browser, expectedTarget, now);
+  if (current.status !== "ready") return current;
+  const { terms } = current.approval;
+  if (hash(terms) !== hash(approval.terms)) return blocked("The retention offer changed after review.");
+
+  const unresolved = {
+    status: "unverified",
+    reason: "The discount could not be verified. Check the next invoice before taking another action.",
+  };
+  try {
+    if (!await claim(journalDir, terms, now)) return unresolved;
+  } catch {
+    return blocked("The attempt could not be recorded. No offer was redeemed.");
+  }
+
+  try {
+    await browser.redeem(terms);
+  } catch {
+    // An interrupted response is not a reason to redeem the offer again.
+  }
+
+  const { page } = await readTarget(browser, expectedTarget);
+  const confirmed = page && monthlyPlan(page);
+  if (!confirmed || page.nextPriceMinor !== terms.nextPriceMinor
+    || !Object.entries(confirmed).every(([key, value]) => terms[key] === value)) {
+    return unresolved;
+  }
+  return { status: "retained", ...confirmed, nextPriceMinor: page.nextPriceMinor };
 }
