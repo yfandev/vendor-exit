@@ -1,7 +1,7 @@
 // Agent ownership uses the stable account ID within each sign-in provider.
 import { evalFixture } from "./eval-fixture.mjs";
 
-import { START_IDS, plan, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
+import { START_IDS, plan, cleanIds, proposalsFor, runFacts, stopsFor } from "./runlog.mjs";
 import { buildGoogleAuthUrl, exchangeGoogleCode, fetchGoogleUser } from "./google-auth.mjs";
 import { cancelInBrowser, disputeInBrowser, missingStack, payInBrowser, runOnMachine } from "./stack.mjs";
 import { vendorPage, VENDOR_PATHS } from "./vendor.mjs";
@@ -34,13 +34,7 @@ function readCookies(request) {
   const out = {};
   for (const part of (request.headers.get("cookie") || "").split(";")) {
     const at = part.indexOf("=");
-    if (at <= 0) continue;
-    try {
-      const name = part.slice(0, at).trim();
-      out[name] = decodeURIComponent(part.slice(at + 1).trim());
-    } catch {
-      // Ignore malformed values so other cookies still reach the sign-in handlers.
-    }
+    if (at > 0) out[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
   }
   return out;
 }
@@ -479,6 +473,31 @@ async function route(request, env) {
       cancellation: cancel.confirmation,
       dispute: dispute.confirmation,
       machine: machine.machine,
+    });
+  }
+
+  // The owner page shows the runs that really happened, read from the database.
+  if (p === "/api/admin/runs" && request.method === "GET") {
+    if (
+      !String(user.sub || "").startsWith("github:") ||
+      !admins(env).includes(String(user.login || "").toLowerCase())
+    ) {
+      return json({ error: "Owner only." }, 403);
+    }
+    const runs = await env.DB.prepare("SELECT * FROM runs ORDER BY created_at DESC LIMIT 20").all();
+    const people = await env.DB.prepare("SELECT sub, login, MAX(created_at) AS at FROM sessions GROUP BY sub").all();
+    const loginOf = new Map((people.results || []).map((row) => [row.sub, row.login || ""]));
+    return json({
+      runs: (runs.results || []).map((run) => ({
+        id: run.id,
+        who: loginOf.get(run.sub) || "",
+        vendor: run.vendor,
+        status: run.status,
+        amount: run.amount,
+        createdAt: run.created_at,
+        decidedAt: run.decided_at,
+        facts: runFacts(JSON.parse(run.events)),
+      })),
     });
   }
 
