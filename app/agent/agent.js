@@ -124,6 +124,18 @@ function renderVerdict(out) {
   chip.className = "chip " + (out.trusted ? "good" : "bad");
   chip.textContent = out.trusted ? "Trusted run" : "Not trusted";
   $("verdict").append(chip);
+  if (out.confirmation) {
+    const paid = document.createElement("span");
+    paid.className = "chip good";
+    paid.textContent = `Paid in the browser: ${out.confirmation}`;
+    $("verdict").append(paid);
+  }
+  if (out.machine) {
+    const machine = document.createElement("span");
+    machine.className = "chip good";
+    machine.textContent = `Ran on machine: ${out.machine}`;
+    $("verdict").append(machine);
+  }
   if (out.failed && out.failed.length) {
     const bad = document.createElement("span");
     bad.className = "chip bad";
@@ -144,7 +156,7 @@ function renderHistory() {
     const li = document.createElement("li");
     const when = new Date(r.createdAt).toLocaleString();
     const tag = document.createElement("span");
-    tag.className = "tag " + (r.status === "done" ? "good" : r.status === "declined" ? "bad" : "waiting");
+    tag.className = "tag " + (r.status === "done" ? "good" : r.status === "waiting" ? "waiting" : "bad");
     tag.textContent = r.status;
     const text = document.createElement("span");
     text.textContent = `${when} · ${r.text}`;
@@ -196,6 +208,7 @@ async function decide(decision) {
   if (!active) return;
   $("approve").disabled = true;
   $("decline").disabled = true;
+  $("start-status").textContent = decision === "approve" ? "Paying in a browser and starting a machine…" : "Sending your answer…";
   try {
     const out = await api(`/api/runs/${active.id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
     runs = runs.map((r) => (r.id === out.run.id ? out.run : r));
@@ -206,9 +219,10 @@ async function decide(decision) {
       $("verdict").textContent = "";
       const chip = document.createElement("span");
       chip.className = "chip bad";
-      chip.textContent = "You said no. Nothing moved.";
+      chip.textContent = out.decided === "stopped" ? out.reason || "The run stopped." : "You said no. Nothing moved.";
       $("verdict").append(chip);
     }
+    $("start-status").textContent = "";
     renderHistory();
   } catch (err) {
     $("start-status").textContent = err.message;
