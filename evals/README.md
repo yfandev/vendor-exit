@@ -87,3 +87,5 @@ No model, Notte, Smol, or merchant API is called by this script. It consumes a c
 [Model-driven decision cases](LIVE_CASES.md): clean control, near-identical plans, timeout after commit, and a surprise fee.
 
 [Model-driven Notte/Smol end-to-end setup](MODEL_E2E.md) (isolated, persistent $0 test account).
+
+[Local browser end-to-end evals](BROWSER_E2E.md): real Chromium, the same Worker handler, and the independent grader.

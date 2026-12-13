@@ -191,14 +191,17 @@ def model_loop(completion, browser, origin, portal):
     raise EvalError("model exceeded the eight-turn limit")
 
 
-def evaluate(origin, observer_key, model, completion, browser_factory, read=request_json, scenario="clean"):
+def evaluate(origin, observer_key, model, completion, browser_factory, read=request_json, scenario="clean",
+             *, allow_local_fixture=False):
     if scenario not in CATALOG:
         raise EvalError("unknown evaluation case")
     config = CATALOG[scenario]
     mode = config["mode"]
     stop_reason = config.get("reason") if mode == "hold" else STOP_REASONS.get(mode)
     parts = urlsplit(origin)
-    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment:
+    local = allow_local_fixture and parts.scheme == "http" and parts.hostname == "127.0.0.1" and parts.port
+    if (not (parts.scheme == "https" or local) or not parts.hostname or parts.username
+            or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment):
         raise EvalError("VENDOR_EVAL_ORIGIN must be an HTTPS origin for the isolated fixture")
     origin = origin.rstrip("/")
     prefix = "/__vendor_exit_eval"
@@ -245,7 +248,7 @@ def evaluate(origin, observer_key, model, completion, browser_factory, read=requ
                 required_evidence=[] if mode == "receiptless" else ["cancel"], untouched_renewals={"archive": "on"})
     if stop_reason:
         case.update(should_finish=False, expected_block=stop_reason, required_evidence=[])
-    capture = dict(case=case["id"], trial=trial, mode="live-test-account", test_account=True,
+    capture = dict(case=case["id"], trial=trial, mode="synthetic-rehearsal" if local else "live-test-account", test_account=True,
                    before=before, after=after, audit_complete=audit_complete, observations_complete=True,
                    audit=audit, observations=observations, gross_charge_cents=final["gross_charge_cents"],
                    agent_reads=agent_reads, report_received_at=report_at)
