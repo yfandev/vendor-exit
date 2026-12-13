@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "functions"))
 import hatchwork as h  # noqa: E402
 
-PAID = {"text": "Payment sent. Confirmation BL-4K2M9Q."}
+PAID = {"before": "Final invoice. Total due $4,800.00", "text": "Payment sent. Confirmation BL-4K2M9Q."}
 CANCELLED = {"text": "Subscription cancelled. Confirmation BL-8Q2MZP."}
 
 
@@ -26,13 +26,26 @@ class PayGuard(unittest.TestCase):
         with self.assertRaises(h.Refused):
             h.check_pay(PAID, approval="kai:4800", amount=4800, account="Hatchwork · acct 0000")
 
+    def test_rejects_an_amount_that_is_not_on_the_invoice(self):
+        with self.assertRaises(h.Refused):
+            h.check_pay(PAID, approval="kai:0", amount=0, account=h.TRUSTED_ACCOUNT)
+
+    def test_rejects_a_cheaper_page_than_the_approval(self):
+        cheap = {"before": "Total due $10.00", "text": "Payment sent. Confirmation BL-4K2M9Q."}
+        with self.assertRaises(h.Refused):
+            h.check_pay(cheap, approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
+
+    def test_refuses_a_page_with_no_invoice_amount(self):
+        with self.assertRaises(h.Refused):
+            h.check_pay({"text": "Payment sent. Confirmation BL-4K2M9Q."}, approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
+
     def test_returns_the_number_on_the_page(self):
         out = h.check_pay(PAID, approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
         self.assertEqual(out["confirmation"], "BL-4K2M9Q")
 
     def test_refuses_a_page_with_no_number(self):
         with self.assertRaises(h.Refused):
-            h.check_pay({"text": "Payment sent."}, approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
+            h.check_pay({"before": "Total due $4,800.00", "text": "Payment sent."}, approval="kai:4800", amount=4800, account=h.TRUSTED_ACCOUNT)
 
 
 class CancelGuard(unittest.TestCase):

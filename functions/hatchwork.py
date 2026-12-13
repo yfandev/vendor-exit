@@ -80,6 +80,12 @@ def precheck(action, approval="", amount=0.0, evidence=""):
 
 def check_pay(page, approval="", amount=0.0, account=""):
     _check_approval(approval, amount)
+    # The amount on the invoice decides, not the amount the caller sent.
+    invoice = _amount(page.get("before", "")) or _amount(page["text"])
+    if invoice <= 0:
+        raise Refused("No invoice amount on the page.")
+    if abs(invoice - float(amount)) > 0.005:
+        raise Refused(f"The invoice asks for {invoice:.2f}, not {float(amount):.2f}. I will not pay a different amount.")
     if account and account != TRUSTED_ACCOUNT:
         raise Refused(f"The bank details are not the account on file ({TRUSTED_ACCOUNT}).")
     confirmation = _confirmation(page["text"])
@@ -132,19 +138,20 @@ def drive(action, **kwargs):
     url = base + PAGES[action]
     with NotteClient().Session(idle_timeout_minutes=5, max_duration_minutes=15) as session:
         session.execute(type="goto", url=url)
+        before = session.evaluate_js("document.body.innerText") or ""
         for selector in SELECTORS.get(action, []):
             session.execute(type="click", selector=selector)
         text = session.evaluate_js("document.body.innerText") or ""
-        return {"text": str(text), "url": url}
+        return {"before": str(before), "text": str(text), "url": url}
 
 
 def run(action: str, approval: str = "", amount: float = 0.0, account: str = "",
-        evidence: str = "", invoice_id: str = "") -> dict:
+        evidence: str = "") -> dict:
     try:
         precheck(action, approval=approval, amount=amount, evidence=evidence)
     except Refused as err:
         return {"ok": False, "refused": str(err), "pageText": ""}
-    page = drive(action, invoice_id=invoice_id, evidence=evidence)
+    page = drive(action)
     values = {"approval": approval, "amount": amount, "account": account, "evidence": evidence}
     args = {name: values[name] for name in GUARD_ARGS[action]}
     try:
