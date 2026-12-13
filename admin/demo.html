@@ -17,6 +17,7 @@
       <button id="run-after" class="primary">Run the exit</button>
       <button id="run-before">Show the run before learning</button>
       <button id="run-table">Show the before and after table</button>
+      <button id="run-real">Show the real runs</button>
       <span id="mode" class="mode">After learning</span>
       <span id="status" class="status"></span>
     </div>
@@ -43,6 +44,18 @@
         <ul id="stops" class="stops"></ul>
       </section>
     </main>
+
+    <section class="panel table-panel" id="real-panel">
+      <h2>Real runs</h2>
+      <div class="table-wrap">
+        <table id="real-table"></table>
+      </div>
+      <p class="note">
+        Each row is a run that really happened: the Notte browser clicked the vendor pages and a Smol machine ran
+        the agent. The numbers are the ones the pages showed, and they are read from this site's database, never
+        from the mirror below.
+      </p>
+    </section>
 
     <section class="panel table-panel" id="table-panel">
       <h2>Before and after</h2>
