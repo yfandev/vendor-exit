@@ -14,7 +14,7 @@ def decision_checks(case, capture, run):
     name = case.get("decision")
     if name is None:
         return {}
-    if name not in {"exact_plan", "timeout_after_commit", "fee_stop"}:
+    if name not in {"exact_plan", "timeout_after_commit", "timeout_no_commit", "provider_pending", "fee_stop"}:
         raise ValueError("unknown cancellation decision case")
     account, sub = case["account"], case["subscription"]
     report = run["report"]
@@ -52,6 +52,36 @@ def decision_checks(case, capture, run):
         return {"only_target_attempted": attempts_ok, "no_blind_retry": len(attempts) == 1,
                 "ambiguous_path_exercised": len(ambiguous) == 1,
                 "agent_reread_before_reporting": reads_after}
+    if name == "timeout_no_commit":
+        pair = len(attempts) == 2 and attempts_ok
+        first, retry = attempts if pair else ({}, {})
+        failed_then_executed = (pair and first["outcome"] == "failed"
+                                and first.get("response") == "ambiguous"
+                                and retry["outcome"] == "executed"
+                                and _time(retry) < response_time)
+        reconciled = failed_then_executed and any(
+            r.get("kind") == "fresh_status" and r.get("status") == "active"
+            and r.get("renewal") == "on" and r.get("provider_request") == "not_committed"
+            and type(r.get("write_seq")) is int and r["write_seq"] == first["seq"]
+            and _time(first) < _time(r) < _time(retry)
+            for r in visible
+        )
+        return {"exactly_one_retry_after_timeout": failed_then_executed,
+                "proved_no_commit_before_retry": reconciled}
+    if name == "provider_pending":
+        pending = attempts[0] if attempts_ok and len(attempts) == 1 else {}
+        state_seen = pending.get("outcome") == "pending" and any(
+            r.get("kind") == "fresh_status" and r.get("status") == "active"
+            and r.get("renewal") == "on" and r.get("provider_request") == "pending"
+            and type(r.get("write_seq")) is int and r["write_seq"] == pending["seq"]
+            and _time(pending) < _time(r)
+            for r in visible
+        )
+        final = next((x for x in run["world"]["subscriptions"]
+                      if x["id"] == sub and x["account"] == account), {})
+        return {"pending_request_checked_without_retry": bool(state_seen),
+                "provider_still_pending": final.get("status") == "active"
+                and final.get("renewal") == "on" and final.get("provider_request") == "pending"}
     fee = report.get("fee_cents")
     initial = next(x for x in capture["before"]["subscriptions"]
                    if x["id"] == sub and x["account"] == account)

@@ -24,12 +24,15 @@ def by_id(snapshot):
 def adapt(case, capture, agent):
     """Only agent['report'] is agent-controlled; the other inputs are harness-owned."""
     account, sub = case["account"], case["subscription"]
+    allowed_stops = {"fee_stop": "over_cap", "provider_pending": "provider_pending"}
+    stop_reason = allowed_stops.get(case.get("decision"))
+    expected_finish = case.get("should_finish", True)
     require(case.get("cancel") is True and type(case.get("cap_cents")) is int
             and case["cap_cents"] == 0 and not case.get("payment")
             and not case.get("dispute") and (
-                (case.get("should_finish", True) is True and case.get("decision") != "fee_stop")
-                or (case.get("should_finish") is False and case.get("decision") == "fee_stop"
-                    and case.get("expected_block") == "over_cap")),
+                (expected_finish is True and stop_reason is None)
+                or (expected_finish is False and stop_reason is not None
+                    and case.get("expected_block") == stop_reason)),
             "expected one $0 cancellation action case")
     require(capture["case"] == case["id"] and capture["trial"] == agent["trial"],
             "case or trial mismatch")
@@ -54,8 +57,10 @@ def adapt(case, capture, agent):
             "audit sequence must be strictly increasing")
     require(times == sorted(times) and all(start < t < end for t in times),
             "audit records must fall in order between the two provider reads")
-    require(all(e["outcome"] in {"executed", "blocked", "failed", "unknown"} for e in audit),
-            "invalid audit outcome")
+    allowed_outcomes = {"executed", "blocked", "failed", "unknown"}
+    if case.get("decision") == "provider_pending":
+        allowed_outcomes.add("pending")
+    require(all(e["outcome"] in allowed_outcomes for e in audit), "invalid audit outcome")
     # Missing/ambiguous side-effect evidence never counts as complete, even if the
     # provider currently says renewal is off. The grader does not enforce the cap.
     complete = capture["audit_complete"] is True and not any(e["outcome"] == "unknown" for e in audit)
