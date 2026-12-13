@@ -15,11 +15,18 @@ export default defineConfig({
     fs: { allow: [".."] },
     proxy: {
       "/api": "http://localhost:8787",
+      "/auth": "http://localhost:8787",
     },
   },
   build: {
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
+    rollupOptions: {
+      input: {
+        homepage: fileURLToPath(new URL("./index.html", import.meta.url)),
+        agent: fileURLToPath(new URL("./agent.html", import.meta.url)),
+      },
+    },
   },
 });

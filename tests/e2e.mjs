@@ -31,31 +31,32 @@ const get = (path, init = {}) => fetch(BASE + path, { redirect: "manual", ...ini
 
 console.log(`End to end: ${BASE}\n`);
 
-await check("the homepage serves the flagship app and its JavaScript", async () => {
-  const res = await get("/");
-  ok(res.status === 200, `status ${res.status}`);
-  const html = await res.text();
-  ok(html.includes("<title>Vendor Exit</title>"), "wrong title");
-  ok(html.includes('<div id="root"></div>'), "missing React mount point");
-  const src = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
-  ok(src, "missing frontend module");
-  const module = new URL(src, BASE);
-  ok(module.origin === HOST, "frontend module has a different origin");
-  const asset = await get(module.pathname);
-  ok(asset.status === 200, `module status ${asset.status}`);
-  ok(String(asset.headers.get("content-type")).includes("javascript"), "module type");
-});
-
-await check("/agent serves the sign-in gate and links back to the demo", async () => {
-  const res = await get("/agent");
-  ok(res.status === 200, `status ${res.status}`);
-  const html = await res.text();
-  ok(html.includes("<title>Your agent · Vendor Exit</title>"), "wrong title");
-  ok(html.includes("Your own agent"), "no sign-in gate");
-  ok(html.includes('href="/auth/github?returnTo=/agent"'), "wrong GitHub link");
-  ok(html.includes('href="/auth/google?returnTo=/agent"'), "wrong Google link");
-  ok(html.includes('class="back" href="/"'), "no link back to the homepage");
-});
+for (const [path, title] of [["/", "Vendor Exit"], ["/agent", "Your agent · Vendor Exit"]]) {
+  await check(`${path} serves its React page and assets`, async () => {
+    const res = await get(path);
+    ok(res.status === 200, `status ${res.status}`);
+    const html = await res.text();
+    ok(html.includes(`<title>${title}</title>`), "wrong title");
+    ok(html.includes('<div id="root"></div>'), "missing React mount point");
+    const script = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+    const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((match) => match[1]);
+    const chunks = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map((match) => match[1]);
+    ok(script && styles.length, "missing React script or styles");
+    const assets = [
+      [script, "javascript"],
+      ...styles.map((source) => [source, "text/css"]),
+      ...chunks.map((source) => [source, "javascript"]),
+    ];
+    for (const [source, type] of assets) {
+      ok(source, `missing ${type} asset`);
+      const url = new URL(source, new URL(path, BASE));
+      ok(url.origin === HOST && url.pathname.startsWith("/assets/"), `unexpected asset ${url.pathname}`);
+      const asset = await get(url.pathname);
+      ok(asset.status === 200, `asset status ${asset.status}`);
+      ok(String(asset.headers.get("content-type")).includes(type), `wrong type for ${url.pathname}`);
+    }
+  });
+}
 
 await check("/agent/ redirects to /agent", async () => {
   const res = await get("/agent/");
@@ -159,15 +160,6 @@ await check("Google sign-in honors its configuration and returns to the agent", 
 await check("the callback refuses a code it did not start", async () => {
   const res = await get("/auth/github/callback?code=abc&state=def");
   ok(res.status === 400, `status ${res.status} (503 means the client secret is missing)`);
-});
-
-await check("the assets are served with the right types", async () => {
-  const css = await get("/agent/agent.css");
-  ok(css.status === 200, `css ${css.status}`);
-  ok(String(css.headers.get("content-type")).includes("text/css"), "css type");
-  const js = await get("/agent/agent.js");
-  ok(js.status === 200, `js ${js.status}`);
-  ok(String(js.headers.get("content-type")).includes("javascript"), "js type");
 });
 
 await check("the homepage and agent share valid browser and home-screen icons", async () => {

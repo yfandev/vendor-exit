@@ -338,7 +338,7 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 | Path | What it is |
 | --- | --- |
 | `/` | Public Vendor Exit demo. Run the Hatchwork scenario, see the safety stops, and open the receipt. |
-| `/agent` | Sign in with GitHub or Google to use your own agent. |
+| `/agent` | Sign in and manage your agent, approvals, safety stops, and run history in React. |
 | `/admin` | The monitoring page from the bench. Owner only, checked by the server. |
 | `/api/agent` | The signed-in agent, its stops, and its runs. |
 | `/api/exit` | Start an exit. It stops at the payment and waits for a yes. |

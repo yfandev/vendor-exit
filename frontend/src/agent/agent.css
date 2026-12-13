@@ -1,0 +1,46 @@
+.agent-page {
+  font-size: 16px;
+  scroll-padding-top: 1rem;
+}
+
+.agent-page body {
+  width: auto;
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+.agent-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 2px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.agent-button:hover:not(:disabled) {
+  background: var(--color-sunk);
+}
+
+.agent-button-primary {
+  background: var(--color-ink);
+  color: var(--color-white);
+  border-color: var(--color-ink);
+}
+
+.agent-button-primary:hover:not(:disabled) {
+  background: var(--color-ink-2);
+}
+
+.agent-button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}

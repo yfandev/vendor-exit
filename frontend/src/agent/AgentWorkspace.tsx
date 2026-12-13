@@ -1,0 +1,215 @@
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowRight } from "lucide-react";
+import { formatPacificDateTime } from "../lib/format";
+import { StateTag } from "../primitives/StateTag";
+import { RunPanel, RunStatusTag } from "./RunPanel";
+import {
+  ApiError, decideRun, getWorkspace, keepStop, startExit,
+  type Decision, type DecisionResult, type Workspace,
+} from "./api";
+
+type Action = { kind: "decision"; runId: string } | { kind: "start" | "stop" | "refresh" };
+
+export function AgentWorkspace({
+  initial,
+  onSessionExpired,
+}: {
+  initial: Workspace;
+  onSessionExpired: () => void;
+}) {
+  const [workspace, setWorkspace] = useState(initial);
+  const [command, setCommand] = useState("End our contract with Hatchwork and pay what we owe.");
+  const [selectedId, setSelectedId] = useState(() => initial.runs.find((run) => run.status === "waiting")?.id ?? initial.runs[0]?.id);
+  const [results, setResults] = useState<Record<string, DecisionResult>>({});
+  const [pending, setPending] = useState<Action | null>(null);
+  const [error, setError] = useState("");
+  const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
+  const mutation = useRef(false);
+  const runHeading = useRef<HTMLHeadingElement>(null);
+  const { agent, proposals, runs } = workspace;
+  const selected = runs.find((run) => run.id === selectedId);
+
+  async function submit(action: Action, work: () => Promise<void>) {
+    if (mutation.current) return;
+    mutation.current = true;
+    setPending(action);
+    setError("");
+    try {
+      await work();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onSessionExpired();
+      } else {
+        const unknownDecision = action.kind === "decision" &&
+          (!(err instanceof ApiError) || err.status === 409 || err.status >= 500);
+        setDecisionNeedsRefresh((current) => current || unknownDecision);
+        setError(unknownDecision
+          ? "Refresh the run status before trying another decision."
+          : err instanceof Error ? err.message : "The request failed. Try again.");
+      }
+    } finally {
+      mutation.current = false;
+      setPending(null);
+    }
+  }
+
+  function showRun(id: string) {
+    setSelectedId(id);
+    runHeading.current?.focus();
+  }
+
+  function handleStart(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!command.trim()) return;
+    void submit({ kind: "start" }, async () => {
+      const { run } = await startExit(command.trim());
+      setWorkspace((current) => ({ ...current, runs: [run, ...current.runs].slice(0, 20) }));
+      showRun(run.id);
+    });
+  }
+
+  function handleDecision(decision: Decision) {
+    if (!selected || selected.status !== "waiting" || decisionNeedsRefresh) return;
+    const id = selected.id;
+    void submit({ kind: "decision", runId: id }, async () => {
+      const result = await decideRun(id, decision);
+      setResults((current) => ({ ...current, [id]: result }));
+      setWorkspace((current) => ({
+        ...current,
+        runs: current.runs.map((run) => run.id === id ? result.run : run),
+      }));
+    });
+  }
+
+  function handleKeep(id: string) {
+    void submit({ kind: "stop" }, async () => {
+      const stops = await keepStop(id);
+      setWorkspace((current) => ({ ...current, ...stops }));
+    });
+  }
+
+  function refresh() {
+    void submit({ kind: "refresh" }, async () => {
+      const saved = await getWorkspace();
+      setWorkspace(saved);
+      setDecisionNeedsRefresh(false);
+      setSelectedId((id) => saved.runs.some((run) => run.id === id) ? id : saved.runs[0]?.id);
+    });
+  }
+
+  return (
+    <main className="mx-auto max-w-[82rem] px-4 pt-8 pb-14 sm:px-8 sm:pt-12">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink pb-5">
+        <h1 className="font-serif text-4xl sm:text-5xl">Agent #{agent.number}</h1>
+        <nav aria-label="Agent sections" className="flex flex-wrap gap-x-5 text-sm font-semibold">
+          <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="#run-history">Run history</a>
+          <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="#safety-stops">Safety stops</a>
+        </nav>
+      </div>
+
+      {error && (
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-l-2 border-blocked bg-blocked-wash p-3">
+          <p role="alert" className="grow wrap-anywhere">{error}</p>
+          {decisionNeedsRefresh && (
+            <button type="button" className="agent-button" disabled={pending !== null} onClick={refresh}>
+              Refresh run status
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="grid min-w-0 gap-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.52fr)] lg:gap-10">
+        <div className="min-w-0">
+          <section aria-labelledby="start-heading" className="border border-rule bg-sheet p-4 sm:p-6">
+            <h2 id="start-heading" className="font-serif text-2xl">Start a vendor exit</h2>
+            <p id="exit-scope" className="mt-1 text-sm text-ink-2">Hatchwork is the only vendor currently supported.</p>
+            <form onSubmit={handleStart} className="mt-4">
+              <label htmlFor="exit-text" className="sr-only">Hatchwork exit command</label>
+              <textarea
+                id="exit-text"
+                className="block w-full resize-y rounded-[2px] border border-rule-strong bg-white p-3"
+                aria-describedby="exit-scope"
+                rows={3}
+                maxLength={400}
+                value={command}
+                onChange={(event) => setCommand(event.target.value)}
+              />
+              <button className="agent-button agent-button-primary mt-3" type="submit" disabled={pending !== null || !command.trim()}>
+                {pending?.kind === "start" ? "Starting exit…" : "Start the exit"}
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </form>
+          </section>
+
+          <RunPanel
+            run={selected}
+            result={selected ? results[selected.id] : undefined}
+            busy={pending !== null || decisionNeedsRefresh}
+            deciding={pending?.kind === "decision" && pending.runId === selectedId}
+            onDecision={handleDecision}
+            headingRef={runHeading}
+          />
+        </div>
+
+        <aside className="min-w-0 space-y-8 lg:border-l lg:border-hairline lg:pl-8" aria-label="Run history and safety stops">
+          <section id="run-history" aria-labelledby="history-heading">
+            <h2 className="font-serif text-2xl" id="history-heading">Run history</h2>
+            {!runs.length ? (
+              <p className="mt-3 border-t border-hairline pt-3 text-ink-3">No runs yet.</p>
+            ) : (
+              <ul className="mt-3 border-t border-hairline">
+                {runs.map((run) => (
+                  <li key={run.id} className="border-b border-hairline">
+                    <button
+                      type="button"
+                      className="block w-full cursor-pointer px-2 py-3 text-left hover:bg-sheet aria-pressed:bg-sunk"
+                      aria-pressed={run.id === selectedId}
+                      onClick={() => showRun(run.id)}
+                    >
+                      <span className="block wrap-anywhere font-semibold">{run.text}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <RunStatusTag status={run.status} />
+                        <time dateTime={run.createdAt} className="num text-xs text-ink-3">
+                          {formatPacificDateTime(run.createdAt)}
+                        </time>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section id="safety-stops" aria-labelledby="stops-heading">
+            <h2 className="font-serif text-2xl" id="stops-heading">Safety stops <span className="num ml-1 text-base text-ink-3">{agent.stops.length}</span></h2>
+            <ul className="mt-3 border-t border-hairline">
+              {agent.stops.map((stop) => (
+                <li key={stop.id} className="border-b border-hairline py-3">
+                  <p className="mb-1 font-semibold">{stop.id.replaceAll("_", " ")}</p>
+                  <p className="text-sm text-ink-2">{stop.sentence}</p>
+                  {!stop.starting && <span className="mt-2 inline-block"><StateTag variant="learned">Kept</StateTag></span>}
+                </li>
+              ))}
+            </ul>
+            {proposals.length > 0 && (
+              <details className="mt-3">
+                <summary className="min-h-11 cursor-pointer py-2 font-semibold">Stops you can keep</summary>
+                <ul className="border-t border-hairline">
+                  {proposals.map((stop) => (
+                    <li key={stop.id} className="border-b border-hairline py-3">
+                      <p className="mb-1 font-semibold">{stop.id.replaceAll("_", " ")}</p>
+                      <p className="text-sm text-ink-2">{stop.sentence}</p>
+                      <button type="button" className="agent-button mt-2 text-sm" disabled={pending !== null} onClick={() => handleKeep(stop.id)}>
+                        Keep this stop
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        </aside>
+      </div>
+    </main>
+  );
+}

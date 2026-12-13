@@ -1,7 +1,7 @@
 // Build the combined deploy folder:
 //   1. Builds frontend/ (Vite + TypeScript flagship UI)
-//   2. Runs tools/build.mjs for the Worker, machine program, and agent page
-//   3. Copies frontend/dist into public/ to install the flagship homepage
+//   2. Runs tools/build.mjs for the Worker and machine program
+//   3. Copies the React homepage and signed-in agent into public/
 
 import { execFileSync } from "node:child_process";
 import { cp, readFile, stat } from "node:fs/promises";
@@ -22,7 +22,6 @@ const expected = [
   "worker.js",
   "machine-run.js",
   "agent.html",
-  "agent/agent.js",
   "engine/api.js",
 ];
 
@@ -30,7 +29,13 @@ for (const rel of expected) {
   await stat(fileURLToPath(new URL(`../public/${rel}`, import.meta.url)));
 }
 
-const home = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
-if (!home.includes('<div id="root"></div>')) throw new Error("The homepage is missing the flagship app.");
+for (const page of ["index.html", "agent.html"]) {
+  const html = await readFile(new URL(`../public/${page}`, import.meta.url), "utf8");
+  const entry = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+  if (!html.includes('<div id="root"></div>') || !entry?.startsWith("./assets/")) {
+    throw new Error(`The React entry for ${page} is missing.`);
+  }
+  await stat(new URL(`../public/${entry}`, import.meta.url));
+}
 
-console.log("Built the flagship homepage and agent page into public/.");
+console.log("Built the React homepage and signed-in agent into public/.");
