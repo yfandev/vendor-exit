@@ -17,4 +17,4 @@ One of the key things for winning: the UI/UX needs to be overwhelming! Sophistic
 
 ---
 
-Have yfandev add the scoped SSH deploy key (Recommended — 10 seconds, least privilege): yfandev pastes this key at https://github.com/yfandev/vendor-exit/settings/keys/new and checks Allow write access: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA79NzxfHXTXc3av1NHsV7dt1b/T+ix555VhHcpuraEM scratchpad@smolkapps.com
+https://smolmachines.com/console/members
