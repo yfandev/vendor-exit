@@ -1,3 +1,18 @@
+## Live demo
+
+https://vendor-exit-pabwy0-preview.freebuff.site
+
+The page runs the whole demo in the browser and needs no server.
+
+## What runs where
+
+- OpenAI models: the agent's brain and the stop sentences. Needs `OPENAI_API_KEY`.
+- Notte: the cloud browser. Needs `NOTTE_API_KEY` and the `notte-sdk` package.
+- Smol Machines: the sealed computer that runs the test and the evaluation. Needs `SMOL_CLOUD_TOKEN`.
+- TraceRoot: records the run. Needs `TRACEROOT_API_KEY` and the `@traceroot-ai/traceroot` package.
+
+No sponsor key is present in this workspace, so the numbers come from the local mirror in `engine/`, not from a sponsor run.
+
 # Vendor Exit
 
 ## What it is
