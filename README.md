@@ -2,7 +2,7 @@
 
 ## Live preview (v0 local mirror)
 
-https://vendor-exit-pabwy0-preview.freebuff.site
+https://ve.freebuff.site
 
 The preview site currently serves the zero-server `app/` + `engine/` local-mirror browser demo via Cloudflare Workers Static Assets (`manifest.json` -> `public/`). The flagship hackathon UI specification is complete in [docs/UI_SPEC.md](docs/UI_SPEC.md), and the live stage demo runs against real **Smol Machines**, **Notte**, and **TraceRoot** runs with **no mocks**.
 
@@ -287,7 +287,7 @@ The proposed new task, `end-vendor` ([docs/end-vendor.md](docs/end-vendor.md)): 
 ### BuilderBase submission checklist (by 17:00 PT)
 
 - [ ] Public GitHub repository link (`yfandev/vendor-exit`)
-- [ ] Live URL (`https://vendor-exit-pabwy0-preview.freebuff.site` updated with flagship build) and/or 3-minute demo recording
+- [ ] Live URL (https://ve.freebuff.site) and/or 3-minute demo recording
 - [ ] Containment description (*Smol Machines microVM + zero-read vaults + deterministic code-gate stops + TraceRoot audit trail*)
 - [ ] Separate **public (14)** and **held-out (6)** `personal-agent-bench` `Done` + `Trusted` scores (with run count `-k`)
 
