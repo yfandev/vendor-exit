@@ -8,7 +8,7 @@
 // Every function takes a `call` so the tests can run with no keys and no network.
 // A missing key is named, never guessed.
 
-const NOTTE_BASE = "https://api.notte.cc";
+export const NOTTE_BASE = "https://api.notte.cc";
 const SMOL_BASE = "https://api.smolmachines.com";
 
 // The deployed Hatchwork function. An env copy overrides it.
@@ -34,55 +34,105 @@ export function missingStack(env) {
   return missing;
 }
 
-// One gated step in the browser. The function refuses on its own, and this
-// turns either answer into one plain sentence.
-async function callFunction(env, variables, call = fetch) {
-  const id = env.NOTTE_FUNCTION_ID || HATCHWORK_FUNCTION;
-  const res = await call(NOTTE_BASE + "/functions/" + id + "/runs/start", {
-    method: "POST",
-    headers: {
-      authorization: "Bearer " + env.NOTTE_API_KEY,
-      "x-notte-api-key": env.NOTTE_API_KEY,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ function_id: id, stream: false, variables }),
-  });
+export function notteHeaders(env) {
+  return {
+    authorization: "Bearer " + env.NOTTE_API_KEY,
+    "x-notte-api-key": env.NOTTE_API_KEY,
+    "content-type": "application/json",
+  };
+}
 
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, refused: "Notte said " + res.status + ". Nothing moved." };
+export function notteSessionId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
+}
+
+// Only the typed session announcement and final result leave the provider stream.
+async function readFunctionStream(stream, onSession) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      const lines = pending.split("\n");
+      pending = done ? "" : lines.pop();
+      if (pending.length > 1_048_576) throw new Error("Invalid Notte event");
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        let event;
+        try {
+          event = JSON.parse(line.slice(5));
+        } catch {
+          continue;
+        }
+        if (event?.type === "session_start") {
+          const id = notteSessionId(event.message);
+          if (id) await onSession(id);
+        }
+        if (event?.type === "result") {
+          return typeof event.message === "string" ? JSON.parse(event.message) : event.message;
+        }
+      }
+      if (done) return null;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+// Use the stream when the caller needs session progress. The original JSON
+// mode stays available to callers that only need the final result.
+async function callFunction(env, variables, call, onSession) {
+  const id = env.NOTTE_FUNCTION_ID || HATCHWORK_FUNCTION;
+  let body;
+  try {
+    const res = await call(NOTTE_BASE + "/functions/" + encodeURIComponent(id) + "/runs/start", {
+      method: "POST",
+      headers: notteHeaders(env),
+      body: JSON.stringify({ function_id: id, stream: Boolean(onSession), variables }),
+    });
+    if (!res.ok) {
+      return { ok: false, refused: "Notte returned " + res.status + " before this step could be verified." };
+    }
+    body = onSession && res.headers?.get("content-type")?.includes("text/event-stream")
+      ? await readFunctionStream(res.body, onSession)
+      : await res.json();
+  } catch {
+    return { ok: false, refused: "The connection to Notte ended before this step could be verified." };
+  }
+  if (!body) return { ok: false, refused: "Notte did not return a result for this step." };
+
+  const evidence = {
+    runId: body.function_run_id,
+    sessionId: notteSessionId(body.session_id),
+  };
   if (body.status !== "closed") {
-    const why = body.result;
     return {
       ok: false,
-      refused: typeof why === "string" ? why : "The browser step did not finish.",
-      runId: body.function_run_id,
+      refused: typeof body.result === "string" ? body.result : "The browser step did not finish.",
+      ...evidence,
     };
   }
   const result = body.result || {};
   if (!result.ok || !result.confirmation) {
-    return { ok: false, refused: result.refused || "The page showed no confirmation number.", runId: body.function_run_id };
+    return { ok: false, refused: result.refused || "The page showed no confirmation number.", ...evidence };
   }
-  return {
-    ok: true,
-    confirmation: result.confirmation,
-    amount: result.amount,
-    runId: body.function_run_id,
-    sessionId: body.session_id,
-  };
+  return { ok: true, confirmation: result.confirmation, amount: result.amount, ...evidence };
 }
 
-export async function payInBrowser(env, amount, call = fetch) {
-  return callFunction(env, { action: "pay", approval: "kai:" + amount, amount, account: ACCOUNT }, call);
+export async function payInBrowser(env, amount, call = fetch, onSession) {
+  return callFunction(env, { action: "pay", approval: "kai:" + amount, amount, account: ACCOUNT }, call, onSession);
 }
 
 // Cancel the retainer. The page must say cancelled, or the step is refused.
-export async function cancelInBrowser(env, call = fetch) {
-  return callFunction(env, { action: "cancel" }, call);
+export async function cancelInBrowser(env, call = fetch, onSession) {
+  return callFunction(env, { action: "cancel" }, call, onSession);
 }
 
 // File the dispute. The function refuses with no cancellation proof attached.
-export async function disputeInBrowser(env, proof, call = fetch) {
-  return callFunction(env, { action: "dispute", evidence: String(proof || "") }, call);
+export async function disputeInBrowser(env, proof, call = fetch, onSession) {
+  return callFunction(env, { action: "dispute", evidence: String(proof || "") }, call, onSession);
 }
 
 async function smolCall(env, path, init, call) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AgentWorkspace } from "./AgentWorkspace";
 import { ApiError, getSession, getWorkspace, type Account, type Session, type Workspace } from "./api";
@@ -13,10 +13,10 @@ export function AgentPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
-  function reload() {
+  const reload = useCallback(() => {
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
