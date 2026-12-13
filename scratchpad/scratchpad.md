@@ -39,6 +39,21 @@ https://smolmachines.com/console/members
 
 ---
 
-Is the repo able to deploy?
+Please do the following for yfandev/vendor-exit (https://ve.freebuff.site):
 
-Auto-deploy from GitHub: No — there are no .github/workflows/ CI/CD files in yfandev/vendor-exit. Deploy directly to ve.freebuff.site from this Mac: No — ve.freebuff.site runs on Freebuff Sites (Cloudflare Workers + D1 DB binding + GITHUB_CLIENT_SECRET in Sites → Secrets → Production), owned under yfandev's Freebuff account. Neither the Freebuff CLI nor GITHUB_CLIENT_SECRET is on this Mac. Build a ready-to-deploy bundle: Yes — GITHUB_CLIENT_ID=Ov23liu31kow1SVuEMcX npm run build produces public/, public/worker.js, and manifest.json, which yfandev uploads/deploys via Freebuff Sites. You can also deploy a separate instance on your own domain/Cloudflare Worker/VPS if you create your own GitHub OAuth app and D1 database. Bonus note: README.md shows /admin defaults to ADMIN_LOGINS=yfandev only — if you want /admin access on ve.freebuff.site, have yfandev set ADMIN_LOGINS=yfandev,msmolkin in Sites Variables.
+1. Redeploy Production from latest `origin/main` so the GitHub OAuth scope fix (`9bbbcb1` in `worker/index.mjs`) goes live:
+- Run `git pull --rebase origin main`
+- Run `npm test` (confirm `tests/oauth-scope.test.mjs` and all tests pass)
+- Rebuild with `GITHUB_CLIENT_ID=Ov23liu31kow1SVuEMcX npm run build` (keep `scope=read:user` removed — `worker/index.mjs` only reads public `id`, `login`, `name`)
+- Deploy `public/` + `manifest.json` (`entrypoint: worker.js`) to Freebuff Sites Production (`https://ve.freebuff.site`)
+- Verify the live redirect no longer includes `scope=read%3Auser`: curl -sI https://ve.freebuff.site/auth/github | grep -i '^location:'
+
+2. Add collaborator admin access:
+- In Freebuff Sites Production variables, set `ADMIN_LOGINS=yfandev,msmolkin` so Michael can access `/admin`.
+
+3. Check auto-deploy:
+- Does Freebuff Sites support auto-deploying from GitHub `main` (or a deploy token/CLI we can wire into `.github/workflows/`)? Right now there is no CI/CD in the repo, so pushes to `main` don't go live until you manually deploy.
+
+4. Follow `AGENTS.md` going forward:
+- Always `git pull --rebase` before editing/committing and run `npm test` (earlier `2c916f7` accidentally overwrote the `worker/index.mjs` OAuth fix).
+- When relevant, have a read-only subagent read `scratchpad/*.md` and return only what applies.
