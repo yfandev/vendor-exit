@@ -2,6 +2,8 @@
 // the GitHub account id. Nothing here trusts an id from the client.
 
 import { START_IDS, plan, outcome, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
+// The admin page is bundled into the Worker, so no one can fetch it as a file.
+import adminPage from "../admin/demo.html";
 
 const SESSION_COOKIE = "ve_session";
 const STATE_COOKIE = "ve_state";
@@ -14,6 +16,12 @@ const siteOrigin = (env) => (env.APP_ORIGIN || "https://ve.freebuff.site").repla
 // writes it in from the project secret, so no env copy is needed per environment.
 const BUILD_CLIENT_ID = __GITHUB_CLIENT_ID__;
 const clientId = (env) => env.GITHUB_CLIENT_ID || BUILD_CLIENT_ID;
+
+// Who may open the monitoring page. Set ADMIN_LOGINS to a comma list to change it.
+const admins = (env) => String(env.ADMIN_LOGINS || "yfandev")
+  .split(",")
+  .map((name) => name.trim().toLowerCase())
+  .filter(Boolean);
 
 function readCookies(request) {
   const out = {};
@@ -183,6 +191,18 @@ async function route(request, env) {
 
   if (p === "/auth/github") return githubStart(request, env);
   if (p === "/auth/github/callback") return githubCallback(request, env);
+
+  if (p === "/admin") {
+    await schema(env.DB);
+    const user = await userOf(request, env);
+    if (!user) return redirect(siteOrigin(env) + "/auth/github?returnTo=/admin");
+    if (!admins(env).includes(String(user.login || "").toLowerCase())) {
+      return text("This page belongs to the owner. Sign in with the owner GitHub account.", 403);
+    }
+    return new Response(adminPage, {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
 
   if (p === "/auth/session" && request.method === "GET") {
     await schema(env.DB);
