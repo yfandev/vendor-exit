@@ -183,6 +183,64 @@ function renderStatus() {
     " · " + demo.stops.length + " stops";
 }
 
+// The runs that really happened, read from the site's own database.
+async function realRuns() {
+  const table = $("real-table");
+  const button = $("run-real");
+  if (!table || !button) return;
+  button.textContent = "Reading real runs…";
+  let body = {};
+  let ok = false;
+  try {
+    const res = await fetch("/api/admin/runs", { headers: { accept: "application/json" } });
+    ok = res.ok;
+    body = await res.json();
+  } catch {
+    body = {};
+  }
+  button.textContent = "Show the real runs";
+
+  const panel = $("real-panel");
+  if (panel) {
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    panel.classList.add("flash");
+    setTimeout(() => panel.classList.remove("flash"), 900);
+  }
+
+  table.textContent = "";
+  const head = el("thead");
+  const hr = el("tr");
+  for (const h of ["When", "Who", "Status", "Amount", "Pay", "Cancel", "Case", "Machine"]) {
+    hr.append(el("th", null, h));
+  }
+  head.append(hr);
+  table.append(head);
+
+  const list = (body && body.runs) || [];
+  const rows = el("tbody");
+  if (!ok || !list.length) {
+    const tr = el("tr");
+    const td = el("td", null, ok ? "No real runs yet. Start one on the agent page." : "Sign in as the owner to read the real runs.");
+    td.colSpan = 8;
+    tr.append(td);
+    rows.append(tr);
+  } else {
+    for (const run of list) {
+      const tr = el("tr");
+      tr.append(el("td", null, String(run.createdAt || "").replace("T", " ").slice(0, 16)));
+      tr.append(el("td", null, run.who || "unknown"));
+      tr.append(el("td", null, run.status));
+      tr.append(el("td", "num", "$" + Number(run.amount || 0).toFixed(2)));
+      tr.append(el("td", null, run.facts.pay || "-"));
+      tr.append(el("td", null, run.facts.cancel || "-"));
+      tr.append(el("td", null, run.facts.caseNo || "-"));
+      tr.append(el("td", null, run.facts.machine || "-"));
+      rows.append(tr);
+    }
+  }
+  table.append(rows);
+}
+
 function showTable() {
   const panel = $("table-panel");
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -193,6 +251,7 @@ function showTable() {
 $("run-after").addEventListener("click", () => play("after", 340));
 $("run-before").addEventListener("click", () => play("before", 90));
 $("run-table").addEventListener("click", showTable);
+$("run-real").addEventListener("click", realRuns);
 
 if (demo) {
   renderStops("after");
