@@ -49,7 +49,7 @@ Please do the following for yfandev/vendor-exit (https://ve.freebuff.site):
 - Verify the live redirect no longer includes `scope=read%3Auser`: curl -sI https://ve.freebuff.site/auth/github | grep -i '^location:'
 
 2. Add collaborator admin access:
-- In Freebuff Sites Production variables, set `ADMIN_LOGINS=yfandev,msmolkin` so Michael can access `/admin`.
+- In Freebuff Sites Production variables, set `ADMIN_LOGINS=yfandev,msmolkin,nintendo-ds75` so Michael and Div can access `/admin`.
 
 3. Check auto-deploy:
 - Does Freebuff Sites support auto-deploying from GitHub `main` (or a deploy token/CLI we can wire into `.github/workflows/`)? Right now there is no CI/CD in the repo, so pushes to `main` don't go live until you manually deploy.
