@@ -4,3 +4,4 @@ public/
 evals/results/
 shots/
 *.pyc
+.secrets/
