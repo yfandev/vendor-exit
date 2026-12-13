@@ -1,12 +1,11 @@
 // Build the deploy folder.
-//   public/           the static page and the engine
-//   public/worker.js  the bundled Worker: GitHub sign-in, admin page, API and D1
-//   manifest.json     what Sites deploys
+//   public/               the static page, the engine and the machine program
+//   public/worker.js      the bundled Worker: sign-in, admin page, vendor pages, API, D1
+//   manifest.json         what Sites deploys
 
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const root = new URL("../", import.meta.url);
 const out = new URL("../public/", import.meta.url);
 
 await rm(out, { recursive: true, force: true });
@@ -45,6 +44,23 @@ execFileSync(
   { cwd: new URL("../", import.meta.url), stdio: "inherit" },
 );
 
+// The agent's run happens inside a Smol machine. That machine fetches this
+// bundled program, so the code in the machine is the code in this deploy.
+execFileSync(
+  "npx",
+  [
+    "--yes",
+    "esbuild",
+    "runner/machine-run.mjs",
+    "--bundle",
+    "--format=esm",
+    "--platform=node",
+    "--target=node20",
+    "--outfile=public/machine-run.js",
+  ],
+  { cwd: new URL("../", import.meta.url), stdio: "inherit" },
+);
+
 await writeFile(
   new URL("../manifest.json", import.meta.url),
   JSON.stringify(
@@ -67,10 +83,15 @@ const built = await readdir(out);
 
 if (!worker.includes("/auth/github")) throw new Error("The worker bundle has no sign-in route.");
 if (!worker.includes("bench run and the stops")) throw new Error("The worker bundle has no admin page.");
+if (!worker.includes("api.notte.cc")) throw new Error("The worker bundle has no Notte call.");
+if (!worker.includes("api.smolmachines.com")) throw new Error("The worker bundle has no Smol call.");
+if (!worker.includes("Pay invoice")) throw new Error("The worker bundle has no vendor page.");
 if (!home.includes("gh-button")) throw new Error("The homepage is not the agent page.");
 if (built.includes("demo.html")) throw new Error("The admin page leaked into the public assets.");
+if (!built.includes("machine-run.js")) throw new Error("The machine program was not built.");
+const machineProgram = await readFile(new URL("../public/machine-run.js", import.meta.url), "utf8");
+if (!machineProgram.includes("runScenario")) throw new Error("The machine program does not run the agent.");
 
 console.log(
   `built ok: worker ${Math.round(worker.length / 1024)} KiB, ${built.length} entries in public/, homepage is the agent page`,
 );
-void root;
