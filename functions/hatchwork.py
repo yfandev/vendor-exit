@@ -16,9 +16,9 @@ from __future__ import annotations
 import re
 
 # The account on file for this vendor. A real deployment sets one per vendor.
-TRUSTED_ACCOUNT = "Hatchwork · acct 8821"
-# The vendor portal this function drives. A real deployment sets one per vendor.
-VENDOR_BASE_URL = "https://example.com"
+TRUSTED_ACCOUNT = "Hatchwork \u00b7 acct 8821"
+# The vendor portal this function drives. The site serves these pages.
+VENDOR_BASE_URL = "https://ve.freebuff.site/vendor"
 
 CONFIRMATION = re.compile(r"\bBL-[A-Z0-9]{6}\b")
 AMOUNT = re.compile(r"\$([0-9][0-9,]*\.[0-9]{2})")
