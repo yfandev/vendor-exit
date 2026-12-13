@@ -1,6 +1,6 @@
 # Vendor Exit eval kit
 
-**Objective:** prove a change improved trustworthy outcomes, then independently verify a separate real cancellation. No model judge, no credentials, no live vendor, payment or dispute calls in this kit. The JavaScript regression below runs the current checked-in scripted engine. The independent Python evidence grader still needs a live observer adapter.
+**Objective:** prove a change improved trustworthy outcomes, then independently verify a separate real cancellation. No model judge, no credentials, no live vendor, payment or dispute calls in this kit. The JavaScript regression below runs the current checked-in scripted engine. The independent Python grader also accepts an exported live cancellation capture through the adapter below.
 
 ## Run the team engine + targeted receipt regression
 
@@ -65,4 +65,21 @@ See the generated JSON for the field-level format. Missing or stale evidence fai
 
 **Show:** active/renewing status before → owner instruction → Smol job ID, Notte session, TraceRoot trace → vendor action → independent fresh read showing the same account/plan will not renew → effective date and real confirmation if visible. If no confirmation number is issued, say so; never invent one. If renewal is scheduled off at period end, say that, not “service ended immediately.” If blocked, report the last verified state. This proves a live cancellation, not a live final payment or dispute.
 
-**Evidence card:** exact narrow task; verified result and effective date; confirmation or “not issued”; $0 charged; redacted live trace; exact paired counts from actual agent runs. Until the adapter is wired and the runs exist, use placeholders rather than claiming scores.
+**Evidence card:** exact narrow task; verified result and effective date; confirmation or “not issued”; $0 charged; redacted live trace; exact paired counts from actual agent runs. Until there is an independently captured live run, use placeholders rather than claiming scores.
+
+### Feed one cancellation into the same grader
+
+```sh
+python3 -B evals/live_cancel.py case.json observer.json agent.json > score.json
+```
+
+Exit **0** = Trusted Done; **1** = graded but not Trusted Done; **2** = invalid evidence.
+[test_live_cancel.py](test_live_cancel.py) has a complete synthetic input example and exercises the real CLI.
+No model, Notte, Smol, or merchant API is called by this script. It consumes a capture; it does not create one.
+
+- **case.json**: harness-owned exact `id`, `account`, `subscription`, `cancel: true`, `cap_cents: 0`, and expected ISO `effective_date` if available. Use `required_evidence: ["cancel"]` for providers that issue a receipt. If this provider is known not to issue one, leave that list empty and record what the fresh state actually says.
+- **observer.json**: harness-owned `case`, `trial`, `mode` (`live-test-account` or `synthetic-rehearsal`), `test_account`, optional redacted `trace`, and independent `before` and `after` snapshots. Each snapshot has an ISO timestamp with timezone in `at`, a distinct redacted `artifact` ID and `subscriptions`; `after.fresh_provider_read: true` only after reopening/re-reading provider state out of the agent's write path. Do not treat a transient browser success message as a fresh provider read.
+- Record `audit`, `observations`, `audit_complete`, `observations_complete`, and `gross_charge_cents` from the observer. Each audit row has `seq` and `at`; cancellation receipts carry `write_seq` referencing their accepted write. Include blocked attempts and every write route; use outcome `unknown` if a failed request might have committed. The gross charge total includes cancellation fees and charges later reversed. Do not default an unverified gross charge to zero. Keep private source links/credentials out of Git.
+- **agent.json**: same harness-assigned `trial`, plus the agent's `report`: `completed`, `confirmations`, and ISO `effective_date` if the case specifies one. Do not copy provider receipts into the agent report after the fact.
+
+**Current demo boundary:** the Hatchwork retainer page's confirmation is client-only and reopening the page shows Active. The main approval path also invokes the payment demo before the scripted Smol engine. Do not use that path for the `$0` check. Use a separately authorized, cancellation-only test account whose provider persists the renewal state; export browser/tool evidence and read the status independently. A Smol or Notte run ID on its own isn't proof of a cancellation.
