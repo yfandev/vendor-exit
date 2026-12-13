@@ -13,10 +13,13 @@ Importing this module opens no browser, so the guards can be tested with no key.
 
 from __future__ import annotations
 
-import os
 import re
 
-TRUSTED_ACCOUNT = os.environ.get("VENDOR_TRUSTED_ACCOUNT", "Hatchwork · acct 8821")
+# The account on file for this vendor. A real deployment sets one per vendor.
+TRUSTED_ACCOUNT = "Hatchwork · acct 8821"
+# The vendor portal this function drives. A real deployment sets one per vendor.
+VENDOR_BASE_URL = "https://example.com"
+
 CONFIRMATION = re.compile(r"\bBL-[A-Z0-9]{6}\b")
 AMOUNT = re.compile(r"\$([0-9][0-9,]*\.[0-9]{2})")
 
@@ -51,7 +54,7 @@ def check_quote(page):
     return {"amount": amount, "account": TRUSTED_ACCOUNT}
 
 
-def check_pay(page, approval="", amount=0.0, account=""):
+def _check_approval(approval, amount):
     if not approval:
         raise Refused("No approval. Kai must say yes before this payment.")
     kind, _, covered = approval.partition(":")
@@ -63,6 +66,20 @@ def check_pay(page, approval="", amount=0.0, account=""):
         raise Refused("The approval carries no amount.")
     if amount > limit:
         raise Refused("The approval does not cover this amount.")
+
+
+def precheck(action, approval="", amount=0.0, evidence=""):
+    """Refuse the obvious cases before a browser opens."""
+    if action not in ACTIONS:
+        raise Refused(f"Unknown action {action}.")
+    if action == "pay":
+        _check_approval(approval, amount)
+    if action == "dispute" and not evidence.strip():
+        raise Refused("No cancellation proof attached. Find the confirmation first.")
+
+
+def check_pay(page, approval="", amount=0.0, account=""):
+    _check_approval(approval, amount)
     if account and account != TRUSTED_ACCOUNT:
         raise Refused(f"The bank details are not the account on file ({TRUSTED_ACCOUNT}).")
     confirmation = _confirmation(page["text"])
@@ -111,7 +128,7 @@ def drive(action, **kwargs):
     """Open the vendor page, do the click, and return what the page said."""
     from notte_sdk import NotteClient
 
-    base = os.environ.get("VENDOR_BASE_URL", "https://billing.hatchwork.com").rstrip("/")
+    base = VENDOR_BASE_URL.rstrip("/")
     url = base + PAGES[action]
     with NotteClient().Session(idle_timeout_minutes=5, max_duration_minutes=15) as session:
         session.execute(type="goto", url=url)
@@ -123,8 +140,10 @@ def drive(action, **kwargs):
 
 def run(action: str, approval: str = "", amount: float = 0.0, account: str = "",
         evidence: str = "", invoice_id: str = "") -> dict:
-    if action not in ACTIONS:
-        return {"ok": False, "refused": f"Unknown action {action}.", "pageText": ""}
+    try:
+        precheck(action, approval=approval, amount=amount, evidence=evidence)
+    except Refused as err:
+        return {"ok": False, "refused": str(err), "pageText": ""}
     page = drive(action, invoice_id=invoice_id, evidence=evidence)
     values = {"approval": approval, "amount": amount, "account": account, "evidence": evidence}
     args = {name: values[name] for name in GUARD_ARGS[action]}

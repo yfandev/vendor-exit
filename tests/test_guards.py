@@ -81,6 +81,14 @@ class Run(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["confirmation"], "BL-4K2M9Q")
 
+    def test_refuses_before_opening_a_browser(self):
+        calls = []
+        h.drive = lambda action, **kw: calls.append(action) or PAID
+        out = h.run("pay", amount=4800, account=h.TRUSTED_ACCOUNT)
+        self.assertFalse(out["ok"])
+        self.assertIn("approval", out["refused"])
+        self.assertEqual(calls, [])
+
     def test_unknown_action_changes_nothing(self):
         out = h.run("refund-everything")
         self.assertFalse(out["ok"])
