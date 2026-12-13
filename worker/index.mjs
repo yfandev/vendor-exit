@@ -1,21 +1,48 @@
-// The server for the agent page. One row per person, keyed by the Freebuff sign-in
-// subject. Nothing here trusts an id from the client.
+// The server for the agent page. Sign-in is GitHub. One row per person, keyed by
+// the GitHub account id. Nothing here trusts an id from the client.
 
-import { createFreebuffAuth, isSameOriginRequest } from "@freebuff/auth";
 import { START_IDS, plan, outcome, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
 
-let auth;
-let wrapped;
+const SESSION_COOKIE = "ve_session";
+const STATE_COOKIE = "ve_state";
+const RETURN_COOKIE = "ve_return";
+const SESSION_DAYS = 30;
 
-function setup(env) {
-  auth ??= createFreebuffAuth({
-    clientId: env.FREEBUFF_CLIENT_ID,
-    issuer: env.FREEBUFF_ISSUER,
-    baseUrl: env.APP_ORIGIN,
-  });
-  const signed = auth;
-  wrapped ??= signed.wrap(async (request, env) => route(request, env, signed));
-  return wrapped;
+const siteOrigin = (env) => (env.APP_ORIGIN || "https://ve.freebuff.site").replace(/\/$/, "");
+
+// The client ID is public: it appears in every GitHub sign-in URL. The build
+// writes it in from the project secret, so no env copy is needed per environment.
+const BUILD_CLIENT_ID = __GITHUB_CLIENT_ID__;
+const clientId = (env) => env.GITHUB_CLIENT_ID || BUILD_CLIENT_ID;
+
+function readCookies(request) {
+  const out = {};
+  for (const part of (request.headers.get("cookie") || "").split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0) out[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
+  }
+  return out;
+}
+
+function cookie(name, value, maxAge) {
+  const bits = [`${name}=${encodeURIComponent(value)}`, "Path=/", "HttpOnly", "Secure", "SameSite=Lax"];
+  if (maxAge !== undefined) bits.push(`Max-Age=${maxAge}`);
+  return bits.join("; ");
+}
+
+function random(bytes = 32) {
+  return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function redirect(url, cookies = []) {
+  const headers = new Headers({ location: url, "cache-control": "no-store" });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(null, { status: 303, headers });
+}
+
+function safeReturn(value) {
+  const path = String(value || "/agent");
+  return path.startsWith("/") && !path.startsWith("//") ? path : "/agent";
 }
 
 const json = (body, status = 200) =>
@@ -24,24 +51,107 @@ const json = (body, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "private, no-store" },
   });
 
+const text = (body, status) =>
+  new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+
 async function schema(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS agents (sub TEXT PRIMARY KEY, number INTEGER NOT NULL, created_at TEXT NOT NULL, stops TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, sub TEXT NOT NULL, text TEXT NOT NULL, vendor TEXT NOT NULL, status TEXT NOT NULL, events TEXT NOT NULL, tail TEXT NOT NULL, amount REAL NOT NULL, created_at TEXT NOT NULL, decided_at TEXT)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, sub TEXT NOT NULL, login TEXT, name TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL)"),
   ]);
 }
 
-async function agentFor(db, user, profile) {
+async function userOf(request, env) {
+  const token = readCookies(request)[SESSION_COOKIE];
+  if (!token) return null;
+  const row = await env.DB.prepare("SELECT * FROM sessions WHERE token = ?").bind(token).first();
+  if (!row) return null;
+  if (Date.parse(row.expires_at) < Date.now()) return null;
+  return { sub: row.sub, login: row.login, name: row.name };
+}
+
+async function githubStart(request, env) {
+  if (!clientId(env)) {
+    return text("GitHub sign-in is not set up. GITHUB_CLIENT_ID is missing from this site.", 503);
+  }
+  const state = random(16);
+  const target = new URL("https://github.com/login/oauth/authorize");
+  target.searchParams.set("client_id", clientId(env));
+  target.searchParams.set("redirect_uri", `${siteOrigin(env)}/auth/github/callback`);
+  target.searchParams.set("scope", "read:user");
+  target.searchParams.set("state", state);
+  return redirect(target.href, [
+    cookie(STATE_COOKIE, state, 600),
+    cookie(RETURN_COOKIE, safeReturn(new URL(request.url).searchParams.get("returnTo")), 600),
+  ]);
+}
+
+async function githubCallback(request, env) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const cookies = readCookies(request);
+  if (!clientId(env) || !env.GITHUB_CLIENT_SECRET) {
+    return text("GitHub sign-in is not set up. The GitHub client secret is missing from this site's Production secrets.", 503);
+  }
+  if (!code || !state || state !== cookies[STATE_COOKIE]) {
+    return text("Sign-in did not start on this site. Go back and press Continue with GitHub again.", 400);
+  }
+
+  const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      "user-agent": "vendor-exit",
+    },
+    body: JSON.stringify({
+      client_id: clientId(env),
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      code,
+      redirect_uri: `${siteOrigin(env)}/auth/github/callback`,
+    }),
+  });
+  const tokenBody = await tokenRes.json().catch(() => ({}));
+  if (!tokenBody.access_token) {
+    return text(`GitHub refused the sign-in: ${tokenBody.error_description || tokenBody.error || "no token"}.`, 502);
+  }
+
+  const gh = await fetch("https://api.github.com/user", {
+    headers: {
+      authorization: `Bearer ${tokenBody.access_token}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "vendor-exit",
+    },
+  }).then((r) => r.json());
+  if (!gh || !gh.id) return text("GitHub sent no account. Try again.", 502);
+
+  await schema(env.DB);
+  const session = random(32);
+  const now = new Date();
+  const expires = new Date(now.getTime() + SESSION_DAYS * 86400000).toISOString();
+  await env.DB.prepare("INSERT INTO sessions (token, sub, login, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(session, `github:${gh.id}`, String(gh.login || ""), String(gh.name || gh.login || ""), now.toISOString(), expires)
+    .run();
+
+  return redirect(siteOrigin(env) + safeReturn(cookies[RETURN_COOKIE]), [
+    cookie(SESSION_COOKIE, session, SESSION_DAYS * 86400),
+    cookie(STATE_COOKIE, "", 0),
+    cookie(RETURN_COOKIE, "", 0),
+  ]);
+}
+
+async function agentFor(db, user) {
   const found = await db.prepare("SELECT * FROM agents WHERE sub = ?").bind(user.sub).first();
   if (found) return found;
   const row = await db.prepare("SELECT COUNT(*) AS n FROM agents").first();
   const number = (row?.n || 0) + 1;
   const now = new Date().toISOString();
-  await db
-    .prepare("INSERT INTO agents (sub, number, created_at, stops) VALUES (?, ?, ?, ?)")
+  await db.prepare("INSERT INTO agents (sub, number, created_at, stops) VALUES (?, ?, ?, ?)")
     .bind(user.sub, number, now, JSON.stringify(START_IDS))
     .run();
-  return { sub: user.sub, number, created_at: now, stops: JSON.stringify(START_IDS), name: profile?.name || null };
+  return { sub: user.sub, number, created_at: now, stops: JSON.stringify(START_IDS) };
 }
 
 function readAgent(row) {
@@ -67,29 +177,40 @@ function readRun(row) {
   };
 }
 
-async function route(request, env, signed) {
+async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname;
 
+  if (p === "/auth/github") return githubStart(request, env);
+  if (p === "/auth/github/callback") return githubCallback(request, env);
+
+  if (p === "/auth/session" && request.method === "GET") {
+    await schema(env.DB);
+    const user = await userOf(request, env);
+    return json({ user });
+  }
+
+  if (p === "/auth/signout" && request.method === "POST") {
+    await schema(env.DB);
+    const token = readCookies(request)[SESSION_COOKIE];
+    if (token) await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(token).run();
+    return redirect(siteOrigin(env) + "/agent", [cookie(SESSION_COOKIE, "", 0)]);
+  }
+
   if (!p.startsWith("/api/")) {
     // The host serves agent.html at the clean path /agent.
-    if (p === "/agent/") return Response.redirect(url.origin + "/agent", 308);
+    if (p === "/agent/") return redirect(url.origin + "/agent");
     return env.ASSETS.fetch(request);
   }
-  if (request.method !== "GET" && !isSameOriginRequest(request, env.APP_ORIGIN)) {
+
+  if (request.method !== "GET" && request.headers.get("origin") !== siteOrigin(env)) {
     return json({ error: "Wrong origin" }, 403);
   }
 
-  const user = await signed.getUser(request);
-  if (!user) return json({ error: "Sign in required" }, 401);
-
   await schema(env.DB);
-  const profile = await signed.getUser(request, { profile: true }).catch(() => null);
-  const row = await agentFor(env.DB, user, profile);
-
-  if (p === "/api/me" && request.method === "GET") {
-    return json({ user: { name: profile?.name || null, email: profile?.email || null } });
-  }
+  const user = await userOf(request, env);
+  if (!user) return json({ error: "Sign in required" }, 401);
+  const row = await agentFor(env.DB, user);
 
   if (p === "/api/agent" && request.method === "GET") {
     const agent = readAgent(row);
@@ -97,7 +218,7 @@ async function route(request, env, signed) {
       .bind(user.sub)
       .all();
     return json({
-      user: { name: profile?.name || null, email: profile?.email || null },
+      user: { name: user.name, login: user.login },
       agent,
       proposals: proposalsFor(agent.stopIds),
       runs: (runs.results || []).map(readRun),
@@ -106,8 +227,8 @@ async function route(request, env, signed) {
 
   if (p === "/api/exit" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
-    const text = String(body.text || "").trim().slice(0, 400);
-    if (!text) return json({ error: "Write what you want to end." }, 400);
+    const wanted = String(body.text || "").trim().slice(0, 400);
+    if (!wanted) return json({ error: "Write what you want to end." }, 400);
     const agent = readAgent(row);
     const next = plan(agent.stopIds);
     const id = crypto.randomUUID();
@@ -115,7 +236,7 @@ async function route(request, env, signed) {
     await env.DB.prepare(
       "INSERT INTO runs (id, sub, text, vendor, status, events, tail, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, user.sub, text, "Hatchwork", next.waiting ? "waiting" : "running", JSON.stringify(next.head), JSON.stringify(next.tail), next.amount, now)
+      .bind(id, user.sub, wanted, "Hatchwork", next.waiting ? "waiting" : "running", JSON.stringify(next.head), JSON.stringify(next.tail), next.amount, now)
       .run();
     const saved = await env.DB.prepare("SELECT * FROM runs WHERE id = ? AND sub = ?").bind(id, user.sub).first();
     return json({ run: readRun(saved), blocked: next.blocked });
@@ -128,14 +249,13 @@ async function route(request, env, signed) {
     if (!run) return json({ error: "No such run" }, 404);
     if (run.status !== "waiting") return json({ error: "This run already has an answer." }, 409);
 
-    const yes = body.decision === "approve";
     const agent = readAgent(row);
     const now = new Date().toISOString();
-    if (!yes) {
+    if (body.decision !== "approve") {
       await env.DB.prepare("UPDATE runs SET status = 'declined', decided_at = ? WHERE id = ? AND sub = ?")
         .bind(now, run.id, user.sub)
         .run();
-      return json({ run: { ...readRun({ ...run, status: "declined", decided_at: now }) }, decided: "declined" });
+      return json({ run: readRun({ ...run, status: "declined", decided_at: now }), decided: "declined" });
     }
 
     const events = [...JSON.parse(run.events), ...JSON.parse(run.tail)];
@@ -144,7 +264,7 @@ async function route(request, env, signed) {
       .bind(JSON.stringify(events), now, run.id, user.sub)
       .run();
     return json({
-      run: { ...readRun({ ...run, status: "done", events: JSON.stringify(events), decided_at: now }) },
+      run: readRun({ ...run, status: "done", events: JSON.stringify(events), decided_at: now }),
       decided: "approved",
       trusted: result.grade.trusted,
       failed: result.grade.failed || [],
@@ -165,7 +285,7 @@ async function route(request, env, signed) {
 
 export default {
   fetch(request, env) {
-    return setup(env)(request, env);
+    return route(request, env);
   },
 };
 
