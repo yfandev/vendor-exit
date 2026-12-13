@@ -389,7 +389,7 @@ npm run e2e                # HTTP checks against Freebuff Production
 ```
 
 `npm run serve` opens a static preview at http://localhost:3000. Choose **Sign in to your agent**
-to see the sign-in options or **Run Hatchwork demo** to try the fixed sample. In the demo,
+to see the sign-in options or **Start the demo** to see the Grok cancellation simulation and then the Hatchwork exit. In the demo,
 select **Continue** at the fraud intercept, then **Approve** or **Decline** when Kai is asked.
 Open the receipt to see the result. Sign-in and live runs require the deployed
 Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
@@ -397,6 +397,14 @@ Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
 The homepage defaults to the local mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
 only when its event-stream backend is configured. Set `VITE_ENABLE_RECORDED_DEMO=true`
 when the build includes a replay index and bundles under `frontend/public/replays/`.
+
+## Cursor Pro Plus billing
+
+The signed-in agent page includes a Cursor renewal workflow for the direct-billed monthly Pro Plus plan. The desktop Chrome companion reads the linked Stripe portal, displays the terms, performs the chosen action, and reads the plan details again to verify the result. Sign in to Cursor directly in the billing tab. The companion keeps sign-in and billing details in the browser. Mobile browsers can open the official billing page directly.
+
+The build uses the zip command to package the companion at /agent/vendor-exit-cursor.zip. From the agent page, download it and use Load unpacked on Chrome's extensions page. The package accepts requests from the production Vendor Exit origin only. The existing Hatchwork demo remains separate.
+
+The billing workflow waits for user approval of a specific offer or cancellation. If the account or terms change, or Stripe's result cannot be verified, check the original billing page before taking another action.
 
 ## Deploy
 

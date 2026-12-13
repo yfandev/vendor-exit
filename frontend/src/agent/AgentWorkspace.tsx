@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { formatPacificDateTime } from "../lib/format";
 import { StateTag } from "../primitives/StateTag";
 import { RunPanel, RunStatusTag } from "./RunPanel";
+import { CursorBilling } from "./CursorBilling";
 import {
   ApiError, decideRun, getWorkspace, keepStop, startExit,
   type Decision, type DecisionResult, type Workspace,
@@ -120,9 +121,10 @@ export function AgentWorkspace({
 
       <div className="grid min-w-0 gap-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.52fr)] lg:gap-10">
         <div className="min-w-0">
+          <CursorBilling />
           <section aria-labelledby="start-heading" className="border border-rule bg-sheet p-4 sm:p-6">
-            <h2 id="start-heading" className="font-serif text-2xl">Start a vendor exit</h2>
-            <p id="exit-scope" className="mt-1 text-sm text-ink-2">Hatchwork is the only vendor currently supported.</p>
+            <h2 id="start-heading" className="font-serif text-2xl">Hatchwork demo</h2>
+            <p id="exit-scope" className="mt-1 text-sm text-ink-2">Try the exit workflow with the sample Hatchwork vendor.</p>
             <form onSubmit={handleStart} className="mt-4">
               <label htmlFor="exit-text" className="sr-only">Hatchwork exit command</label>
               <textarea

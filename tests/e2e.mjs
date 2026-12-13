@@ -58,6 +58,17 @@ for (const [path, title] of [["/", "Vendor Exit"], ["/agent", "Your agent · Ven
   });
 }
 
+await check("the agent serves the Cursor companion and its setup", async () => {
+  const res = await get("/agent");
+  ok(res.status === 200, 'Agent page status ' + res.status);
+  const html = await res.text();
+  ok(/<meta name="cursor-companion-id" content="[a-p]{32}"\s*\/>/.test(html), "no companion ID");
+  const bundle = await get("/agent/vendor-exit-cursor.zip");
+  ok(bundle.status === 200, "missing companion download");
+  const bytes = new Uint8Array(await bundle.arrayBuffer());
+  ok(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04, "companion download is not a ZIP archive");
+});
+
 await check("/agent/ redirects to /agent", async () => {
   const res = await get("/agent/");
   ok([308, 303, 301].includes(res.status), `status ${res.status}`);

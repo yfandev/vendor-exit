@@ -4,7 +4,8 @@
 //   3. Copies the React homepage and signed-in agent into public/
 
 import { execFileSync } from "node:child_process";
-import { cp, readFile, stat } from "node:fs/promises";
+import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -16,12 +17,31 @@ execFileSync(process.execPath, ["tools/build.mjs"], { cwd: root, stdio: "inherit
 
 await cp(frontendDist, publicDir, { recursive: true, force: true });
 
+const companionDir = new URL("../cursor-extension/", import.meta.url);
+const companionManifest = JSON.parse(await readFile(new URL("manifest.json", companionDir), "utf8"));
+const publicKey = Buffer.from(companionManifest.key, "base64");
+if (!publicKey.length) throw new Error("The Cursor companion has no public key.");
+const alphabet = "abcdefghijklmnop";
+const extensionId = createHash("sha256").update(publicKey).digest("hex").slice(0, 32)
+  .replace(/./g, (hex) => alphabet[Number.parseInt(hex, 16)]);
+const agentPage = new URL("../public/agent.html", import.meta.url);
+const agentHtml = await readFile(agentPage, "utf8");
+const marker = '<meta name="cursor-companion-id" content="" />';
+if (!agentHtml.includes(marker)) throw new Error("The agent page is missing the Cursor companion ID marker.");
+await writeFile(agentPage, agentHtml.replace(marker, '<meta name="cursor-companion-id" content="' + extensionId + '" />'));
+await mkdir(new URL("../public/agent/", import.meta.url), { recursive: true });
+execFileSync("zip", [
+  "-Xq", fileURLToPath(new URL("../public/agent/vendor-exit-cursor.zip", import.meta.url)),
+  "manifest.json", "background.js", "portal.js", "README.md",
+], { cwd: companionDir, stdio: "inherit" });
+
 const expected = [
   "index.html",
   "assets",
   "worker.js",
   "machine-run.js",
   "agent.html",
+  "agent/vendor-exit-cursor.zip",
   "engine/api.js",
 ];
 
