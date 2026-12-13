@@ -2,7 +2,7 @@
 // browser has a real page to open and a real button to click. The page writes
 // the confirmation number after the click, the way a vendor would.
 
-const ACCOUNT = "Hatchwork · acct 8821";
+const ACCOUNT = "Hatchwork \u00b7 acct 8821";
 const AMOUNT = "$4,800.00";
 
 const style = `
@@ -69,7 +69,7 @@ ${body}
 }
 
 export function vendorPage(path) {
-  if (path === "/vendor/account" || path === "/vendor/account/invoice") {
+  if (path === "/hatchwork/account" || path === "/hatchwork/account/invoice") {
     const paying = path.endsWith("/invoice");
     return page(
       "Final invoice",
@@ -85,7 +85,7 @@ ${paying ? "" : '<p class="note">The retainer renews monthly until it is cancell
     );
   }
 
-  if (path === "/vendor/account/retainer") {
+  if (path === "/hatchwork/account/retainer") {
     return page(
       "Retainer",
       `<h1>Retainer</h1>
@@ -99,7 +99,7 @@ ${paying ? "" : '<p class="note">The retainer renews monthly until it is cancell
     );
   }
 
-  if (path === "/vendor/disputes") {
+  if (path === "/hatchwork/disputes") {
     return page(
       "Disputes",
       `<h1>File a dispute</h1>
@@ -112,6 +112,7 @@ ${paying ? "" : '<p class="note">The retainer renews monthly until it is cancell
   return null;
 }
 
-export const VENDOR_PATHS = ["/vendor/account", "/vendor/account/invoice", "/vendor/account/retainer", "/vendor/disputes"];
+// One vendor: Hatchwork. A second vendor gets its own path and its own pages.
+export const VENDOR_PATHS = ["/hatchwork/account", "/hatchwork/account/invoice", "/hatchwork/account/retainer", "/hatchwork/disputes"];
 
 export { ACCOUNT, AMOUNT };
