@@ -3,7 +3,7 @@
 //   public/worker.js  the bundled Worker: GitHub sign-in, admin page, API and D1
 //   manifest.json     what Sites deploys
 
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
 const root = new URL("../", import.meta.url);
@@ -60,14 +60,17 @@ await writeFile(
   ) + "\n",
 );
 
-const files = [
-  "index.html",
-  "styles.css",
-  "ui.js",
-  "agent.html",
-  "agent/agent.js",
-  "agent/agent.css",
-  "worker.js",
-];
-console.log(`built into public/: ${files.join(", ")}`);
+// Check the output instead of describing it.
+const worker = await readFile(new URL("../public/worker.js", import.meta.url), "utf8");
+const home = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+const built = await readdir(out);
+
+if (!worker.includes("/auth/github")) throw new Error("The worker bundle has no sign-in route.");
+if (!worker.includes("bench run and the stops")) throw new Error("The worker bundle has no admin page.");
+if (!home.includes("gh-button")) throw new Error("The homepage is not the agent page.");
+if (built.includes("demo.html")) throw new Error("The admin page leaked into the public assets.");
+
+console.log(
+  `built ok: worker ${Math.round(worker.length / 1024)} KiB, ${built.length} entries in public/, homepage is the agent page`,
+);
 void root;
