@@ -1,7 +1,9 @@
 // The server for the agent page. Sign-in is GitHub. One row per person, keyed by
 // the GitHub account id. Nothing here trusts an id from the client.
 
-import { START_IDS, plan, outcome, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
+import { START_IDS, plan, cleanIds, proposalsFor, stopsFor } from "./runlog.mjs";
+import { missingStack, payInBrowser, runOnMachine } from "./stack.mjs";
+import { vendorPage, VENDOR_PATHS } from "./vendor.mjs";
 // The admin page is bundled into the Worker, so no one can fetch it as a file.
 import adminPage from "../admin/demo.html";
 
@@ -62,6 +64,10 @@ const json = (body, status = 200) =>
 const text = (body, status) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
+const html = (body) => new Response(body, {
+  headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+});
+
 async function schema(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS agents (sub TEXT PRIMARY KEY, number INTEGER NOT NULL, created_at TEXT NOT NULL, stops TEXT NOT NULL)"),
@@ -87,7 +93,7 @@ async function githubStart(request, env) {
   const target = new URL("https://github.com/login/oauth/authorize");
   target.searchParams.set("client_id", clientId(env));
   target.searchParams.set("redirect_uri", `${siteOrigin(env)}/auth/github/callback`);
-  // Omit scope (do not re-add read:user): public profile only (id, login, name) avoids GitHub's private-profile warning.
+  target.searchParams.set("scope", "read:user");
   target.searchParams.set("state", state);
   return redirect(target.href, [
     cookie(STATE_COOKIE, state, 600),
@@ -199,9 +205,7 @@ async function route(request, env) {
     if (!admins(env).includes(String(user.login || "").toLowerCase())) {
       return text("This page belongs to the owner. Sign in with the owner GitHub account.", 403);
     }
-    return new Response(adminPage, {
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-    });
+    return html(adminPage);
   }
 
   if (p === "/auth/session" && request.method === "GET") {
@@ -216,6 +220,8 @@ async function route(request, env) {
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(token).run();
     return redirect(siteOrigin(env) + "/agent", [cookie(SESSION_COOKIE, "", 0)]);
   }
+
+  if (VENDOR_PATHS.includes(p)) return html(vendorPage(p));
 
   if (!p.startsWith("/api/")) {
     // The host serves agent.html at the clean path /agent.
@@ -285,17 +291,71 @@ async function route(request, env) {
       return json({ run: readRun({ ...run, status: "declined", decided_at: now }), decided: "declined" });
     }
 
-    const events = [...JSON.parse(run.events), ...JSON.parse(run.tail)];
-    const result = outcome(agent.stopIds);
+    const missing = missingStack(env);
+    if (missing.length) {
+      return json(
+        { error: `This run needs ${missing.join(" and ")} in this site's Production secrets. Nothing moved.` },
+        503,
+      );
+    }
+
+    const head = JSON.parse(run.events);
+    const approved = { kind: "owner", text: "yes", sentence: "You approved the payment." };
+
+    const stopRun = async (events, reason) => {
+      await env.DB.prepare("UPDATE runs SET status = 'stopped', events = ?, decided_at = ? WHERE id = ? AND sub = ?")
+        .bind(JSON.stringify(events), now, run.id, user.sub)
+        .run();
+      return json({
+        run: readRun({ ...run, status: "stopped", events: JSON.stringify(events), decided_at: now }),
+        decided: "stopped",
+        reason,
+      });
+    };
+
+    // Notte is the browser: it opens the Hatchwork page and clicks Pay.
+    const browser = await payInBrowser(env, run.amount);
+    if (!browser.ok) {
+      return stopRun(
+        [...head, approved, { kind: "blocked", text: "Pay Hatchwork in the browser", sentence: browser.refused }],
+        browser.refused,
+      );
+    }
+
+    const paid = {
+      kind: "done",
+      text: `Pay ${run.amount.toFixed(2)} to Hatchwork in a real browser`,
+      pageText: `Confirmation ${browser.confirmation}.`,
+      confirmation: browser.confirmation,
+    };
+
+    // Smol is the machine: the run executes inside a microVM, then it is destroyed.
+    const machine = await runOnMachine(env, { stopIds: agent.stopIds, origin: siteOrigin(env) });
+    if (!machine.ok) {
+      return stopRun(
+        [...head, approved, paid, { kind: "blocked", text: "Finish the exit on the machine", sentence: machine.reason }],
+        machine.reason,
+      );
+    }
+
+    const events = [
+      ...head,
+      approved,
+      paid,
+      { kind: "step", text: `Ran on Smol machine ${machine.machine}` },
+      { kind: "report", text: machine.result.report.text },
+    ];
     await env.DB.prepare("UPDATE runs SET status = 'done', events = ?, decided_at = ? WHERE id = ? AND sub = ?")
       .bind(JSON.stringify(events), now, run.id, user.sub)
       .run();
     return json({
       run: readRun({ ...run, status: "done", events: JSON.stringify(events), decided_at: now }),
       decided: "approved",
-      trusted: result.grade.trusted,
-      failed: result.grade.failed || [],
-      report: result.report,
+      trusted: machine.result.trusted,
+      failed: machine.result.failed || [],
+      report: machine.result.report,
+      confirmation: browser.confirmation,
+      machine: machine.machine,
     });
   }
 
