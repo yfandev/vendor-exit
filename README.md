@@ -18,7 +18,6 @@ The preview site currently serves the zero-server `app/` + `engine/` local-mirro
 
 ## What runs where
 
-- **OpenAI models:** the agent's brain and the stop sentences. Needs `OPENAI_API_KEY`.
 - **Notte:** the cloud browser. Needs `NOTTE_API_KEY` and the `notte-sdk` package.
 - **Smol Machines:** the sealed microVM computer that runs the agent, tests, and evaluation. Needs `SMOL_CLOUD_TOKEN`.
 - **TraceRoot:** records every step and evaluation run. Needs `TRACEROOT_API_KEY` and the `@traceroot-ai/traceroot` package.
@@ -229,7 +228,6 @@ The stack splits cleanly into the three co-host layers (*a body, hands, and a co
 
 | Tool | Sponsor? | What it does here |
 | --- | --- | --- |
-| OpenAI models | Yes | The agent's brain, and it writes candidate stops from TraceRoot error spans. |
 | TraceRoot | Yes | Records every model/tool call (`@traceroot-ai/traceroot`, `traceroot-harbor`), computes evals, and lets judges replay runs. |
 | Notte | Yes | Real cloud browser (`notte-sdk`) with live view, MP4 session replays, credential vaults, and email/phone/2FA. |
 | Smol Machines | Yes | Sub-second isolated Linux microVMs (`SMOL_CLOUD_TOKEN`), `fork` branching for parallel fixes, and zero-read credentials. |
@@ -425,11 +423,19 @@ One yes starts the stack, in this order, inside the Worker:
    `/hatchwork/account/invoice`, clicks **Pay invoice**, reads the confirmation
    number on the page, and returns it. The function refuses without an approval
    that covers the amount, and refuses a page amount that differs from it.
-2. **Smol is the machine.** The Worker starts one microVM, the machine fetches
+2. **Notte is the browser, again.** The function opens `/hatchwork/account/retainer`
+   and clicks cancel twice. It keeps the step only if the page says cancelled; a
+   pause, a skip or a "maybe later" is refused. It returns the cancellation
+   confirmation.
+3. **Notte files the dispute.** The function opens `/hatchwork/disputes` and clicks
+   **File a dispute** with the cancellation confirmation attached. With no proof
+   it refuses before the page opens, and it returns the case number.
+4. **Smol is the machine.** The Worker starts one microVM, the machine fetches
    `/machine-run.js`, runs the agent inside it and prints one line of JSON. The
    machine is destroyed in the same step, even when the run fails.
-3. The run is saved with the browser confirmation, the machine id, and the grade
-   from inside the machine. A refusal stops the run and says why.
+5. The run is saved with the payment confirmation, the cancellation confirmation,
+   the case number, the machine id, and the grade from inside the machine. A
+   refusal stops the run and says why.
 
 The site needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN` in **Sites → the site →
 Secrets → Production**. Without them the run stops before it starts and names the
