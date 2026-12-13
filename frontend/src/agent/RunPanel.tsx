@@ -1,10 +1,12 @@
 import type { Ref } from "react";
 import { formatMoney, formatPacificDateTime } from "../lib/format";
 import { StateTag, type TagVariant } from "../primitives/StateTag";
+import { BrowserActivity } from "./BrowserActivity";
 import type { Decision, DecisionResult, Run, RunEvent, RunStatus } from "./api";
 
 const statuses: Record<RunStatus, { label: string; variant: TagVariant }> = {
   waiting: { label: "Awaiting approval", variant: "awaiting" },
+  running: { label: "In progress", variant: "awaiting" },
   done: { label: "Completed", variant: "verified" },
   declined: { label: "Declined", variant: "starting" },
   stopped: { label: "Stopped", variant: "blocked" },
@@ -57,6 +59,8 @@ export function RunPanel({
   deciding,
   onDecision,
   headingRef,
+  progressPaused,
+  onRefresh,
 }: {
   run: Run | undefined;
   result: DecisionResult | undefined;
@@ -64,6 +68,8 @@ export function RunPanel({
   deciding: boolean;
   onDecision: (decision: Decision) => void;
   headingRef: Ref<HTMLHeadingElement>;
+  progressPaused: boolean;
+  onRefresh: () => void;
 }) {
   return (
     <section className="mt-8" aria-labelledby="run-heading">
@@ -101,6 +107,14 @@ export function RunPanel({
               {deciding && <p role="status" className="mt-2 text-sm">Saving your decision…</p>}
             </section>
           )}
+          {run.status === "running" && progressPaused && (
+            <div className="mb-4 border-l-2 border-awaiting-edge bg-awaiting-wash px-4 py-3">
+              <p role="status">No recent run update. The last recorded steps are shown below.</p>
+              <button type="button" className="agent-button mt-2" disabled={busy} onClick={onRefresh}>
+                Refresh run status
+              </button>
+            </div>
+          )}
           {run.status === "declined" && (
             <p role="status" className="mb-4 border-l-2 border-rule-strong bg-sunk px-4 py-3">You declined this run.</p>
           )}
@@ -114,6 +128,11 @@ export function RunPanel({
               {result.trusted ? "Passed the run checks." : "Failed the run checks."}
               {result.failed?.length ? ` ${result.failed.join(", ")}` : ""}
             </p>
+          )}
+          {run.browserSteps?.length ? (
+            <BrowserActivity key={run.id} runId={run.id} steps={run.browserSteps} livePaused={progressPaused} />
+          ) : run.status === "running" && (
+            <p className="mb-4 text-sm text-ink-2" role="status">Waiting for browser activity.</p>
           )}
           <RunTimeline events={run.events} />
         </>

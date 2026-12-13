@@ -3,7 +3,9 @@ import { evalFixture } from "./eval-fixture.mjs";
 
 import { START_IDS, plan, cleanIds, proposalsFor, runFacts, stopsFor } from "./runlog.mjs";
 import { buildGoogleAuthUrl, exchangeGoogleCode, fetchGoogleUser } from "./google-auth.mjs";
-import { cancelInBrowser, disputeInBrowser, missingStack, payInBrowser, runOnMachine } from "./stack.mjs";
+import { missingStack } from "./stack.mjs";
+import { executeApprovedExit, readRun } from "./agent-exit.mjs";
+import { notteFrame, notteReplay } from "./notte-evidence.mjs";
 import { vendorPage, VENDOR_PATHS } from "./vendor.mjs";
 // The admin page is bundled into the Worker, so no one can fetch it as a file.
 import adminPage from "../admin/demo.html";
@@ -256,20 +258,7 @@ function readAgent(row) {
   };
 }
 
-function readRun(row) {
-  return {
-    id: row.id,
-    text: row.text,
-    vendor: row.vendor,
-    status: row.status,
-    amount: row.amount,
-    createdAt: row.created_at,
-    decidedAt: row.decided_at,
-    events: JSON.parse(row.events),
-  };
-}
-
-async function route(request, env) {
+async function route(request, env, context) {
   const url = new URL(request.url);
   const p = url.pathname;
 
@@ -328,6 +317,30 @@ async function route(request, env) {
   await schema(env.DB);
   const user = await userOf(request, env);
   if (!user) return json({ error: "Sign in required" }, 401);
+  const runDetail = p.match(/^\/api\/runs\/([0-9a-f-]{36})(?:\/browser\/(pay|cancel|dispute)\/(frame|replay))?$/);
+  if (runDetail && request.method === "GET") {
+    const [, id, step, media] = runDetail;
+    const run = await env.DB.prepare("SELECT * FROM runs WHERE id = ? AND sub = ?").bind(id, user.sub).first();
+    if (!run) return json({ error: "No such run" }, 404);
+    if (!media) return json({ run: readRun(run) });
+
+    const browser = JSON.parse(run.events).find((event) => event.kind === "browser" && event.step === step);
+    if (media === "replay") {
+      return json(browser?.sessionId && browser.status === "closed"
+        ? await notteReplay(env, browser.sessionId)
+        : { state: "unavailable" });
+    }
+    if (run.status !== "running" || browser?.status !== "watching" || !browser.sessionId) {
+      return json({ error: "No live frame" }, 404);
+    }
+    const frame = await notteFrame(env, siteOrigin(env), browser.sessionId);
+    return frame
+      ? new Response(frame, {
+          headers: { "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
+        })
+      : json({ error: "No live frame" }, 404);
+  }
+
   const row = await agentFor(env.DB, user);
 
   if (p === "/api/agent" && request.method === "GET") {
@@ -369,120 +382,37 @@ async function route(request, env) {
 
   const decide = p.match(/^\/api\/runs\/([0-9a-f-]{36})\/decision$/);
   if (decide && request.method === "POST") {
-    const body = await request.json().catch(() => ({}));
+    const { decision } = await request.json().catch(() => ({})) || {};
+    if (decision !== "approve" && decision !== "decline") return json({ error: "Choose approve or decline." }, 400);
     const run = await env.DB.prepare("SELECT * FROM runs WHERE id = ? AND sub = ?").bind(decide[1], user.sub).first();
     if (!run) return json({ error: "No such run" }, 404);
     if (run.status !== "waiting") return json({ error: "This run already has an answer." }, 409);
 
-    const agent = readAgent(row);
-    const now = new Date().toISOString();
-    if (body.decision !== "approve") {
-      await env.DB.prepare("UPDATE runs SET status = 'declined', decided_at = ? WHERE id = ? AND sub = ?")
-        .bind(now, run.id, user.sub)
-        .run();
+    if (decision === "decline") {
+      const now = new Date().toISOString();
+      const saved = await env.DB.prepare("UPDATE runs SET status = 'declined', decided_at = ? WHERE id = ? AND sub = ? AND status = 'waiting'")
+        .bind(now, run.id, user.sub).run();
+      if (!saved.meta.changes) return json({ error: "This run already has an answer." }, 409);
       return json({ run: readRun({ ...run, status: "declined", decided_at: now }), decided: "declined" });
     }
 
     const missing = missingStack(env);
     if (missing.length) {
-      return json(
-        { error: `This run needs ${missing.join(" and ")} in this site's Production secrets. Nothing moved.` },
-        503,
-      );
+      return json({ error: `This run needs ${missing.join(" and ")} in this site's Production secrets. Nothing moved.` }, 503);
     }
 
-    const head = JSON.parse(run.events);
-    const approved = { kind: "owner", text: "yes", sentence: "You approved the payment." };
+    const events = [...JSON.parse(run.events), {
+      kind: "owner", text: "yes", sentence: "You approved the payment.", progressAt: new Date().toISOString(),
+    }];
+    // Claim the waiting run before any provider call. A second tab cannot start
+    // it again or replace this approval with a decline.
+    const claimed = await env.DB.prepare("UPDATE runs SET status = 'running', events = ? WHERE id = ? AND sub = ? AND status = 'waiting'")
+      .bind(JSON.stringify(events), run.id, user.sub).run();
+    if (!claimed.meta.changes) return json({ error: "This run already has an answer." }, 409);
 
-    const stopRun = async (events, reason) => {
-      await env.DB.prepare("UPDATE runs SET status = 'stopped', events = ?, decided_at = ? WHERE id = ? AND sub = ?")
-        .bind(JSON.stringify(events), now, run.id, user.sub)
-        .run();
-      return json({
-        run: readRun({ ...run, status: "stopped", events: JSON.stringify(events), decided_at: now }),
-        decided: "stopped",
-        reason,
-      });
-    };
-
-    // Notte is the browser: it opens the Hatchwork page and clicks Pay.
-    const browser = await payInBrowser(env, run.amount);
-    if (!browser.ok) {
-      return stopRun(
-        [...head, approved, { kind: "blocked", text: "Pay Hatchwork in the browser", sentence: browser.refused }],
-        browser.refused,
-      );
-    }
-
-    const paid = {
-      kind: "done",
-      text: `Pay ${run.amount.toFixed(2)} to Hatchwork in a real browser`,
-      pageText: `Confirmation ${browser.confirmation}.`,
-      confirmation: browser.confirmation,
-    };
-
-    // The browser cancels the retainer. A pause or a skip is not a cancellation.
-    const cancel = await cancelInBrowser(env);
-    if (!cancel.ok) {
-      return stopRun(
-        [...head, approved, paid, { kind: "blocked", text: "Cancel the Hatchwork retainer in the browser", sentence: cancel.refused }],
-        cancel.refused,
-      );
-    }
-    const cancelled = {
-      kind: "done",
-      text: "Cancel the retainer and read the page",
-      pageText: `Confirmation ${cancel.confirmation}.`,
-      confirmation: cancel.confirmation,
-    };
-
-    // The browser files the dispute with the cancellation proof attached.
-    const dispute = await disputeInBrowser(env, cancel.confirmation || browser.confirmation);
-    if (!dispute.ok) {
-      return stopRun(
-        [...head, approved, paid, cancelled, { kind: "blocked", text: "File the dispute in the browser", sentence: dispute.refused }],
-        dispute.refused,
-      );
-    }
-    const filed = {
-      kind: "done",
-      text: "File the dispute with the cancellation proof attached",
-      pageText: `Case ${dispute.confirmation}.`,
-      confirmation: dispute.confirmation,
-    };
-
-    // Smol is the machine: the run executes inside a microVM, then it is destroyed.
-    const machine = await runOnMachine(env, { stopIds: agent.stopIds, origin: siteOrigin(env) });
-    if (!machine.ok) {
-      return stopRun(
-        [...head, approved, paid, cancelled, filed, { kind: "blocked", text: "Finish the exit on the machine", sentence: machine.reason }],
-        machine.reason,
-      );
-    }
-
-    const events = [
-      ...head,
-      approved,
-      paid,
-      cancelled,
-      filed,
-      { kind: "step", text: `Ran on Smol machine ${machine.machine}` },
-      { kind: "report", text: machine.result.report.text },
-    ];
-    await env.DB.prepare("UPDATE runs SET status = 'done', events = ?, decided_at = ? WHERE id = ? AND sub = ?")
-      .bind(JSON.stringify(events), now, run.id, user.sub)
-      .run();
-    return json({
-      run: readRun({ ...run, status: "done", events: JSON.stringify(events), decided_at: now }),
-      decided: "approved",
-      trusted: machine.result.trusted,
-      failed: machine.result.failed || [],
-      report: machine.result.report,
-      confirmation: browser.confirmation,
-      cancellation: cancel.confirmation,
-      dispute: dispute.confirmation,
-      machine: machine.machine,
-    });
+    const task = executeApprovedExit(env, run, events, readAgent(row).stopIds, siteOrigin(env));
+    context?.waitUntil?.(task.then(() => {}, () => {}));
+    return json(await task);
   }
 
   // The owner page shows the runs that really happened, read from the database.
@@ -522,8 +452,8 @@ async function route(request, env) {
 }
 
 export default {
-  fetch(request, env) {
+  fetch(request, env, context) {
     if (new URL(request.url).pathname.startsWith("/__vendor_exit_eval/")) return evalFixture(request, env);
-    return route(request, env);
+    return route(request, env, context);
   },
 };

@@ -147,3 +147,48 @@ test("the agent inside the machine returns the run and the grade", () => {
   assert.ok(Array.isArray(out.trace));
   assert.match(out.report.text, /Confirmation numbers/);
 });
+
+test("Notte publishes the active session before the streamed function result", async () => {
+  const encoder = new TextEncoder();
+  let stream;
+  const body = new ReadableStream({ start(controller) { stream = controller; } });
+  const payloads = [];
+  const call = async (_url, init) => {
+    payloads.push(JSON.parse(init.body));
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  };
+  let observed;
+  const session = new Promise((resolve) => { observed = resolve; });
+  const pending = payInBrowser(ENV, 4800, call, observed);
+  stream.enqueue(encoder.encode('data: {"type":"log","message":"session_other"}\r\n\r\ndata: {"type":"session_'));
+  stream.enqueue(encoder.encode('start","message":"session_pay"}\r\n\r\n'));
+  assert.equal(await session, "session_pay");
+  assert.equal(payloads[0].stream, true);
+  stream.enqueue(encoder.encode("data: " + JSON.stringify({
+    type: "result",
+    message: JSON.stringify({
+      status: "closed", session_id: "session_pay",
+      result: { ok: true, confirmation: "PAY-4" },
+    }),
+  }) + "\n\n"));
+  stream.close();
+  const out = await pending;
+  assert.equal(out.sessionId, "session_pay");
+  assert.equal(out.confirmation, "PAY-4");
+});
+
+test("a disconnected Notte stream never repeats the approved action or invents a confirmation", async () => {
+  let requests = 0;
+  const call = async () => {
+    requests++;
+    return new Response('data: {"type":"session_start","message":"session_pay"}\n\n', {
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+  const started = [];
+  const out = await payInBrowser(ENV, 4800, call, (id) => { started.push(id); });
+  assert.deepEqual(started, ["session_pay"]);
+  assert.equal(requests, 1);
+  assert.equal(out.ok, false);
+  assert.equal(out.confirmation, undefined);
+});

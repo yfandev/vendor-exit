@@ -343,6 +343,9 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 | `/api/agent` | The signed-in agent, its stops, and its runs. |
 | `/api/exit` | Start an exit. It stops at the payment and waits for a yes. |
 | `/api/runs/:id/decision` | Yes or no on the payment. |
+| `/api/runs/:id` | The run owner's current activity and browser step status. |
+| `/api/runs/:id/browser/:step/frame` | Live Hatchwork browser image for the run owner. |
+| `/api/runs/:id/browser/:step/replay` | Replay status and a short-lived video URL for the run owner. |
 | `/api/stops` | Keep one more stop on this agent. |
 | `/auth/github` | GitHub sign-in. `/auth/signin` and `/auth/signout` follow. |
 | `/auth/google` | Google sign-in (enabled when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set). |
@@ -452,6 +455,11 @@ One yes starts the stack, in this order, inside the Worker:
 5. The run is saved with the payment confirmation, the cancellation confirmation,
    the case number, the machine id, and the grade from inside the machine. A
    refusal stops the run and says why.
+
+The **Notte browser** panel in `/agent` shows read-only screenshots during the
+approved run. Open that run from history to replay the payment, cancellation,
+or dispute after Notte finishes processing the recording. Each recording is
+requested on demand under the run owner's session.
 
 The site needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN` in **Sites → the site →
 Secrets → Production**. Without them the run stops before it starts and names the

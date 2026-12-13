@@ -1,15 +1,21 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { formatPacificDateTime } from "../lib/format";
 import { StateTag } from "../primitives/StateTag";
 import { RunPanel, RunStatusTag } from "./RunPanel";
 import { CursorBilling } from "./CursorBilling";
 import {
-  ApiError, decideRun, getWorkspace, keepStop, startExit,
-  type Decision, type DecisionResult, type Workspace,
+  ApiError, decideRun, getRun, getWorkspace, keepStop, startExit,
+  type Decision, type DecisionResult, type Run, type Workspace,
 } from "./api";
 
 type Action = { kind: "decision"; runId: string } | { kind: "start" | "stop" | "refresh" };
+
+const PROGRESS_IDLE_MS = 5 * 60 * 1000;
+
+function needsDecisionUpdate(run: Run | undefined) {
+  return run?.status === "waiting" || run?.status === "running";
+}
 
 export function AgentWorkspace({
   initial,
@@ -20,15 +26,68 @@ export function AgentWorkspace({
 }) {
   const [workspace, setWorkspace] = useState(initial);
   const [command, setCommand] = useState("End our contract with Hatchwork and pay what we owe.");
-  const [selectedId, setSelectedId] = useState(() => initial.runs.find((run) => run.status === "waiting")?.id ?? initial.runs[0]?.id);
+  const [selectedId, setSelectedId] = useState(() => (
+    initial.runs.find((run) => run.status === "running") ??
+    initial.runs.find((run) => run.status === "waiting") ??
+    initial.runs[0]
+  )?.id);
   const [results, setResults] = useState<Record<string, DecisionResult>>({});
   const [pending, setPending] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
+  const [pausedRunId, setPausedRunId] = useState<string>();
   const mutation = useRef(false);
   const runHeading = useRef<HTMLHeadingElement>(null);
   const { agent, proposals, runs } = workspace;
   const selected = runs.find((run) => run.id === selectedId);
+  const submittingDecision = pending?.kind === "decision" ? runs.find((run) => run.id === pending.runId) : undefined;
+  const progressRunId = needsDecisionUpdate(submittingDecision)
+    ? submittingDecision?.id
+    : selected?.status === "running" ? selected.id : runs.find((run) => run.status === "running")?.id;
+  const observedRunId = progressRunId === pausedRunId ? undefined : progressRunId;
+
+  useEffect(() => {
+    if (!observedRunId) return;
+    const id = observedRunId;
+    const controller = new AbortController();
+    let timer: number | undefined;
+
+    async function poll() {
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+        const { run } = await getRun(id, signal);
+        if (controller.signal.aborted || run.id !== id) return;
+        setWorkspace((current) => ({
+          ...current,
+          runs: current.runs.map((previous) => {
+            if (previous.id !== id || !needsDecisionUpdate(previous)) return previous;
+            if (previous.status === "running" && run.status === "waiting") return previous;
+            return run;
+          }),
+        }));
+        if (!needsDecisionUpdate(run)) return;
+        if (run.status === "running" && run.lastProgressAt &&
+            Date.now() - Date.parse(run.lastProgressAt) > PROGRESS_IDLE_MS) {
+          setPausedRunId(id);
+          return;
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiError && err.status === 401) {
+          onSessionExpired();
+          return;
+        }
+        if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return;
+      }
+      timer = window.setTimeout(poll, 1000);
+    }
+
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [observedRunId, onSessionExpired]);
 
   async function submit(action: Action, work: () => Promise<void>) {
     if (mutation.current) return;
@@ -94,6 +153,7 @@ export function AgentWorkspace({
       const saved = await getWorkspace();
       setWorkspace(saved);
       setDecisionNeedsRefresh(false);
+      setPausedRunId(undefined);
       setSelectedId((id) => saved.runs.some((run) => run.id === id) ? id : saved.runs[0]?.id);
     });
   }
@@ -150,6 +210,8 @@ export function AgentWorkspace({
             deciding={pending?.kind === "decision" && pending.runId === selectedId}
             onDecision={handleDecision}
             headingRef={runHeading}
+            progressPaused={Boolean(selected && selected.id === pausedRunId)}
+            onRefresh={refresh}
           />
         </div>
 

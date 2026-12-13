@@ -26,7 +26,8 @@ The agent calls `quote`, runs the stop check, then calls `pay` with an approval 
 - `worker/stack.mjs`: the caller the product uses. It pays in the browser, then runs the agent inside one Smol machine.
 - `tests/test_guards.py`: Guard tests for the invoice, cancellation and dispute flows.
 - `tests/notte-function.test.mjs`: Bench caller tests, with a stubbed fetch.
-- `tests/stack.test.mjs`: 8 tests for the product caller, with a stubbed fetch.
+- `tests/stack.test.mjs`: Tests for the product caller and its Notte event stream.
+- `worker/notte-evidence.mjs`: Reads live Hatchwork observations and looks up recorded MP4s by saved session ID.
 
 ## Deploy
 
@@ -41,7 +42,13 @@ print(fn.function_id)
 
 `VENDOR_BASE_URL` is `https://ve.freebuff.site/hatchwork`, the portal this site serves for this vendor. Each vendor gets its own path. The deployed function is `d4aecf1c-af2c-44b7-84bd-55841d4f4fd1`.
 
-A call returns after the run closes. A quote against the live portal takes about 3 seconds. A pay click returns the confirmation number the page showed, for example `{"ok": true, "confirmation": "BL-A9EEQJ"}`. Without an approval it returns `{"ok": false, "refused": "No approval. Kai must say yes before this payment."}` and opens no browser.
+The Worker reads Notte's function event stream to learn when each browser session
+starts. The authenticated dashboard requests read-only JPEG frames while the
+session is active. The run saves the session ID, and replay uses a fresh Notte
+MP4 URL when the owner opens a recording. The URL may take time to become
+available after the browser closes.
+
+A call returns its result after the run closes. A quote against the live portal takes about 3 seconds. A pay click returns the confirmation number the page showed, for example `{"ok": true, "confirmation": "BL-A9EEQJ"}`. Without an approval it returns `{"ok": false, "refused": "No approval. Kai must say yes before this payment."}` and opens no browser.
 
 ## The limit
 
