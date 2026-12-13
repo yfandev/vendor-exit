@@ -36,3 +36,9 @@ https://smolmachines.com/console/members
 - **Least-Privilege Sign-In Prompt:**
   - Keep GitHub OAuth public-only (omit `scope=read:user`, fixed in `worker/index.mjs` commit `8062624`) so users never see "will be able to read your private profile information".
   - If email is ever required later (e.g., org invites/receipts), request `scope=user:email` only.
+
+---
+
+Is the repo able to deploy?
+
+Auto-deploy from GitHub: No — there are no .github/workflows/ CI/CD files in yfandev/vendor-exit. Deploy directly to ve.freebuff.site from this Mac: No — ve.freebuff.site runs on Freebuff Sites (Cloudflare Workers + D1 DB binding + GITHUB_CLIENT_SECRET in Sites → Secrets → Production), owned under yfandev's Freebuff account. Neither the Freebuff CLI nor GITHUB_CLIENT_SECRET is on this Mac. Build a ready-to-deploy bundle: Yes — GITHUB_CLIENT_ID=Ov23liu31kow1SVuEMcX npm run build produces public/, public/worker.js, and manifest.json, which yfandev uploads/deploys via Freebuff Sites. You can also deploy a separate instance on your own domain/Cloudflare Worker/VPS if you create your own GitHub OAuth app and D1 database. Bonus note: README.md shows /admin defaults to ADMIN_LOGINS=yfandev only — if you want /admin access on ve.freebuff.site, have yfandev set ADMIN_LOGINS=yfandev,msmolkin in Sites Variables.
