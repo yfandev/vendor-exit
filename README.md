@@ -18,7 +18,10 @@ stops and its own runs. It stops for one yes before money moves.
 | `/api/exit` | Start an exit. It stops at the payment and waits for a yes. |
 | `/api/runs/:id/decision` | Yes or no on the payment. |
 | `/api/stops` | Keep one more stop on this agent. |
-| `/auth/github` | GitHub sign-in. `/auth/signout` follows, and `/auth/session` says who is signed in. |
+| `/auth/github` | GitHub sign-in. `/auth/signin` and `/auth/signout` follow. |
+| `/auth/session` | Who is signed in, or `null`. |
+| `/vendor/account`, `/vendor/account/invoice`, `/vendor/account/retainer`, `/vendor/disputes` | The Hatchwork portal. The Notte browser opens these pages and clicks them. |
+| `/machine-run.js` | The agent program a Smol machine fetches and runs. |
 
 The admin page is not a public file. It is bundled inside the Worker and sent only
 after the owner check, so `/demo.html` returns 404.
@@ -43,7 +46,7 @@ GitHub app settings: homepage `https://ve.freebuff.site`, callback
 ```sh
 npm install
 npm run build        # writes public/ and manifest.json
-npm test             # Node tests
+npm test             # 24 Node tests
 npm run test:py      # Python guard tests for the Notte function
 npm run e2e          # end to end against the live site
 BASE_URL=http://localhost:3000 npm run e2e
@@ -59,7 +62,7 @@ npm run build
 ```
 
 Then deploy the folder with Sites (manifest `manifest.json`, entrypoint
-`worker.js`). Production needs the database (`DB`, D1) and the secret above.
+`worker.js`). Production needs the database (`DB`, D1) and the secrets below.
 The Worker creates its tables on the first request.
 
 ## The agent
@@ -72,20 +75,36 @@ The Worker creates its tables on the first request.
 - A run is judged from the world, not from the report: `worker/runlog.mjs`
   returns the trusted mark, the failed check names and the confirmation numbers.
 
-## Sponsor stack
+## What happens when you say yes
 
-- Notte: one Python function per vendor, in `functions/hatchwork.py`. Deployed as
-  function `e91dfe39-167c-4b61-9729-c43be3cb2d02`.
-- Smol Machines: `npm run stack` runs the tests and the eval inside a sealed
-  machine, then destroys it.
-- TraceRoot: `npm run stack` records the run. Two traces exist.
+One yes starts the stack, in this order, inside the Worker:
+
+1. **Notte is the browser.** The Worker calls the Hatchwork function
+   (`d4aecf1c-af2c-44b7-84bd-55841d4f4fd1`). It opens the real page at
+   `/vendor/account/invoice`, clicks **Pay invoice**, reads the confirmation
+   number on the page, and returns it. The function refuses without an approval
+   that covers the amount, and refuses a page amount that differs from it.
+2. **Smol is the machine.** The Worker starts one microVM, the machine fetches
+   `/machine-run.js`, runs the agent inside it and prints one line of JSON. The
+   machine is destroyed in the same step, even when the run fails.
+3. The run is saved with the browser confirmation, the machine id, and the grade
+   from inside the machine. A refusal stops the run and says why.
+
+The site needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN` in **Sites → the site →
+Secrets → Production**. Without them the run stops before it starts and names the
+missing key. `NOTTE_FUNCTION_ID` is optional; the id above is built in.
+
+- TraceRoot: `npm run stack` records the bench run. Two traces exist.
 - OpenAI: not used. The agent is deterministic.
+- The vendor page is our own stand-in for the Hatchwork portal. It clicks and
+  shows a confirmation, but no money leaves an account.
 
 ## Limits
 
-- One vendor, Hatchwork, and a simulated portal. A real vendor needs its own
-  function and a real site.
+- One vendor, Hatchwork, and our own portal page. A real vendor needs its own
+  function and its own site.
 - The bench numbers (before 4/7, after 7/7) come from the local mirror of
   personal-agent-bench in `engine/`, not from the official bench.
 - The signed-in run cannot be checked by an automated test, because it needs a
-  real GitHub session. `npm run e2e` covers everything before the login.
+  real GitHub session. `npm run e2e` covers everything before the login, and the
+  Notte and Smol halves were each run by hand against the live site.
