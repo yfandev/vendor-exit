@@ -14,3 +14,7 @@ Michael's thoughts:
 - Bob QA pass"we will give you the next two years for free" some unbelievable deal. a free call option, user wants to ask something else. it should remember what it needs to do, and keep it scheduled. break the safety that goes against the user. user is first. make sure it doesn't break something that will crush the user's business. there SHOULD be refusals built-in if you need multiple users: have user profiles make sure it cancels the right vendor for the right organization for the right founder
 
 One of the key things for winning: the UI/UX needs to be overwhelming! Sophisticated (but not too busy), attractive, gorgeous. We need to win the hackathon, not just play. The event
+
+---
+
+Have yfandev add the scoped SSH deploy key (Recommended — 10 seconds, least privilege): yfandev pastes this key at https://github.com/yfandev/vendor-exit/settings/keys/new and checks Allow write access: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA79NzxfHXTXc3av1NHsV7dt1b/T+ix555VhHcpuraEM scratchpad@smolkapps.com
