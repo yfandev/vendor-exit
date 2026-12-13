@@ -18,7 +18,11 @@
     <main id="gate" class="gate" hidden>
       <h1>Your own agent</h1>
       <p>Each person gets one agent. It keeps its own safety stops and its own runs.</p>
-      <a class="primary" href="/auth/freebuff/signin?returnTo=/agent">Sign in with Freebuff</a>
+      <div class="providers">
+        <a class="primary" href="/auth/freebuff/signin?returnTo=/agent">Continue with Google</a>
+        <a class="primary dark" href="/auth/freebuff/signin?returnTo=/agent">Continue with GitHub</a>
+      </div>
+      <p class="fine">The next screen is Freebuff. It runs the Google and GitHub login, so this site never sees your password. Pick the same provider there.</p>
     </main>
 
     <main id="app" hidden>
