@@ -20,23 +20,25 @@ stops and its own runs. It stops for one yes before money moves.
 | `/api/stops` | Keep one more stop on this agent. |
 | `/auth/github` | GitHub sign-in. `/auth/signin` and `/auth/signout` follow. |
 | `/auth/session` | Who is signed in, or `null`. |
-| `/vendor/account`, `/vendor/account/invoice`, `/vendor/account/retainer`, `/vendor/disputes` | The Hatchwork portal. The Notte browser opens these pages and clicks them. |
+| `/hatchwork/account`, `/hatchwork/account/invoice`, `/hatchwork/account/retainer`, `/hatchwork/disputes` | The Hatchwork portal. One path per vendor; the Notte browser opens these pages and clicks them. |
 | `/machine-run.js` | The agent program a Smol machine fetches and runs. |
 
 The admin page is not a public file. It is bundled inside the Worker and sent only
-after the owner check, so `/demo.html` returns 404.
+after the owner check, so `/demo.html` and `/worker.js` return 404.
 
 ## Sign-in
 
 GitHub OAuth, server side. The Worker exchanges the code and keeps a session row in
 D1. The cookie holds a random token, `HttpOnly`, `Secure`, `SameSite=Lax`.
 
+- No OAuth scope is requested: the Worker reads only the public `id`, `login` and
+  `name`, so a visitor never sees the private-profile warning.
 - A client ID is public, so the build writes it in from the project secret
   `GITHUB_CLIENT_ID`. It is the same for every environment.
 - The client secret is private: `GITHUB_CLIENT_SECRET` in **Sites → the site →
   Secrets → Production**. Preview has no sign-in; use Production.
-- Owner login: `yfandev`. Change it with the site variable `ADMIN_LOGINS`
-  (comma list of GitHub logins).
+- Owner logins: `yfandev`, `msmolkin`, `nintendo-ds75`, from the site env
+  `ADMIN_LOGINS`. A GitHub login that is not on the list gets 403 at `/admin`.
 
 GitHub app settings: homepage `https://ve.freebuff.site`, callback
 `https://ve.freebuff.site/auth/github/callback`.
@@ -46,7 +48,7 @@ GitHub app settings: homepage `https://ve.freebuff.site`, callback
 ```sh
 npm install
 npm run build        # writes public/ and manifest.json
-npm test             # 24 Node tests
+npm test             # 33 Node tests
 npm run test:py      # Python guard tests for the Notte function
 npm run e2e          # end to end against the live site
 BASE_URL=http://localhost:3000 npm run e2e
@@ -58,12 +60,15 @@ use the deployed site for that.
 ## Deploy
 
 ```sh
-npm run build
+GITHUB_CLIENT_ID=<the GitHub OAuth app client id> npm run build
 ```
 
 Then deploy the folder with Sites (manifest `manifest.json`, entrypoint
 `worker.js`). Production needs the database (`DB`, D1) and the secrets below.
 The Worker creates its tables on the first request.
+
+Sites receives prebuilt files. It has no hook to GitHub and no deploy token, so a
+push to `main` does not go live by itself: run the build and the deploy after it.
 
 ## The agent
 
@@ -81,7 +86,7 @@ One yes starts the stack, in this order, inside the Worker:
 
 1. **Notte is the browser.** The Worker calls the Hatchwork function
    (`d4aecf1c-af2c-44b7-84bd-55841d4f4fd1`). It opens the real page at
-   `/vendor/account/invoice`, clicks **Pay invoice**, reads the confirmation
+   `/hatchwork/account/invoice`, clicks **Pay invoice**, reads the confirmation
    number on the page, and returns it. The function refuses without an approval
    that covers the amount, and refuses a page amount that differs from it.
 2. **Smol is the machine.** The Worker starts one microVM, the machine fetches
@@ -96,13 +101,13 @@ missing key. `NOTTE_FUNCTION_ID` is optional; the id above is built in.
 
 - TraceRoot: `npm run stack` records the bench run. Two traces exist.
 - OpenAI: not used. The agent is deterministic.
-- The vendor page is our own stand-in for the Hatchwork portal. It clicks and
-  shows a confirmation, but no money leaves an account.
+- The portal is our own stand-in for Hatchwork: fixed invoice, fixed account,
+  a confirmation number written by the page. No money leaves an account.
 
 ## Limits
 
 - One vendor, Hatchwork, and our own portal page. A real vendor needs its own
-  function and its own site.
+  pages, its own function and its own `VENDOR_BASE_URL`.
 - The bench numbers (before 4/7, after 7/7) come from the local mirror of
   personal-agent-bench in `engine/`, not from the official bench.
 - The signed-in run cannot be checked by an automated test, because it needs a
