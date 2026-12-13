@@ -258,7 +258,7 @@ async function route(request, env) {
     const body = await request.json().catch(() => ({}));
     const wanted = String(body.text || "").trim().slice(0, 400);
     if (!wanted) return json({ error: "Write what you want to end." }, 400);
-    if (!/[\s\S]*/i.test(wanted) || !/hatchwork/i.test(wanted)) {
+    if (!/hatchwork/i.test(wanted)) {
       return json({ error: "Only Hatchwork is set up today. Name Hatchwork, or we add that vendor first." }, 400);
     }
     const agent = readAgent(row);
