@@ -14,7 +14,7 @@ const SMOL_BASE = "https://api.smolmachines.com";
 export const HATCHWORK_FUNCTION = "d4aecf1c-af2c-44b7-84bd-55841d4f4fd1";
 
 // The account on file, the same value the function checks.
-export const ACCOUNT = "Hatchwork acct 8821";
+export const ACCOUNT = "Hatchwork \u00b7 acct 8821";
 
 const MACHINE = {
   source: { type: "image", reference: "node:22-alpine" },
@@ -116,11 +116,9 @@ export async function runOnMachine(env, { stopIds, origin }, call = fetch) {
 
   try {
     const input = JSON.stringify({ stopIds, approve: true });
-    const command = [
-      "sh",
-      "-lc",
-      "wget -q -O /tmp/agent.mjs " + origin + "/machine-run.js && MACHINE_ID=" + id + " node /tmp/agent.mjs " + input,
-    ];
+    const program = origin + "/machine-run.js";
+    const run = "MACHINE_ID=" + id + " node /tmp/agent.mjs " + JSON.stringify(input);
+    const command = ["sh", "-lc", "wget -q -O /tmp/agent.mjs " + program + " && " + run];
     const out = await smolCall(env, "/v1/machines/" + id + "/exec", {
       method: "POST",
       body: JSON.stringify({ command, timeoutSeconds: 300 }),
