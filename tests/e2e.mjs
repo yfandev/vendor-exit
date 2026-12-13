@@ -114,6 +114,7 @@ await check("the sign-in redirect is correct", async () => {
   ok(to.pathname === "/login/oauth/authorize", `path ${to.pathname}`);
   ok(Boolean(to.searchParams.get("client_id")), "no client_id");
   ok(to.searchParams.get("redirect_uri") === `${HOST}/auth/github/callback`, "wrong redirect_uri");
+  ok(!to.searchParams.get("scope"), `scope must be empty, got ${to.searchParams.get("scope")}`);
   ok(Boolean(to.searchParams.get("state")), "no state");
   const cookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
   ok(cookies.some((c) => c.startsWith("ve_state=")), "no state cookie");
@@ -134,8 +135,8 @@ await check("the assets are served with the right types", async () => {
   ok(String(js.headers.get("content-type")).includes("javascript"), "js type");
 });
 
-await check("the vendor page the browser pays on is served", async () => {
-  const res = await get("/vendor/account/invoice");
+await check("the vendor page the browser pays on is served at /hatchwork", async () => {
+  const res = await get("/hatchwork/account/invoice");
   ok(res.status === 200, `status ${res.status}`);
   const html = await res.text();
   ok(html.includes("Pay invoice"), "no pay button");
@@ -144,9 +145,14 @@ await check("the vendor page the browser pays on is served", async () => {
 });
 
 await check("the vendor cancellation page is served", async () => {
-  const res = await get("/vendor/account/retainer");
+  const res = await get("/hatchwork/account/retainer");
   ok(res.status === 200, `status ${res.status}`);
   ok((await res.text()).includes("Cancel retainer"), "no cancel button");
+});
+
+await check("the old /vendor path is gone", async () => {
+  const res = await get("/vendor/account");
+  ok(res.status === 404, `status ${res.status}`);
 });
 
 await check("the machine program is served", async () => {
