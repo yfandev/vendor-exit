@@ -1,0 +1,2 @@
+# Vendor Exit — Team Scratchpad
+
