@@ -7,6 +7,19 @@ One text ends a vendor. Code stops the dangerous click.
 Each person who signs in with GitHub (or Google when configured) gets one agent.
 The agent has its own safety stops and its own runs. It stops for one yes before money moves.
 
+## What it is
+
+An owner sends one text, such as "End our contract with Hatchwork." The agent does the whole job:
+
+- It cancels the service and confirms renewal is really off.
+- It pays the final bill, but only to the right bank account.
+- It files a dispute, with proof attached, if a charge arrives after the cancellation.
+- It sends a report that lists only confirmation numbers it actually saw on a screen.
+
+This works for any single vendor. Closing a whole company is the same job repeated for each vendor.
+
+The pain in one sentence: ending a vendor by hand takes hours, and one wrong click can pay a fraudster, buy an unwanted extra, or leave the subscription running.
+
 ## What is here
 
 | Path | What it is |
