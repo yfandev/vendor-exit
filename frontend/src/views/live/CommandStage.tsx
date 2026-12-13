@@ -1,11 +1,13 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatMoney } from "../../lib/format";
 import { useApp } from "../../state/context";
 
 export function CommandStage() {
-  const { demoCommand, stopsData, startRun } = useApp();
+  const { state, availability, demoCommand, stopsData, startRun } = useApp();
+  const isDemo = state.source === "mirror" || !availability[state.source].available;
   const [command, setCommand] = useState(demoCommand);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -13,6 +15,7 @@ export function CommandStage() {
   }, [demoCommand]);
 
   useLayoutEffect(() => {
+    if (isDemo) return;
     const resize = () => {
       const el = textareaRef.current;
       if (!el) return;
@@ -24,7 +27,7 @@ export function CommandStage() {
     void document.fonts.ready.then(resize);
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [command]);
+  }, [command, isDemo]);
 
   const activeStopsCount =
     stopsData?.stops.filter((s) => s.status === "active").length ?? 9;
@@ -33,21 +36,71 @@ export function CommandStage() {
   const personalLimit = formatMoney(stopsData?.policy.personalLimit ?? { amount: "300.00", currency: "USD" });
   const companyLimit = formatMoney(stopsData?.policy.companyLimit ?? { amount: "1000.00", currency: "USD" });
 
-  const submit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!command.trim() || submitting) return;
+  const submit = async (requestedCommand?: string) => {
+    if (submitting || requestedCommand === "") return;
     setSubmitting(true);
+    setError(null);
     try {
-      await startRun(command.trim());
+      await startRun(requestedCommand);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not start the run. Try again.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const runError = error && (
+    <p role="alert" className="text-[0.9375rem] text-blocked break-words">
+      {error}
+    </p>
+  );
+
+  if (isDemo) {
+    return (
+      <div className="h-full flex items-center justify-center py-4 lg:py-0">
+        <section aria-labelledby="sign-in-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
+          <div className="space-y-3">
+            <h1 id="sign-in-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
+              Your own exit agent
+            </h1>
+            <p className="text-[1rem] sm:text-[1.125rem] text-ink-2">
+              Your agent keeps its own safety stops and run history.
+            </p>
+            <a
+              href="/agent"
+              className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
+            >
+              Sign in to your agent
+            </a>
+          </div>
+
+          <div className="space-y-2 border-t border-hairline pt-5">
+            <h2 className="text-[1rem] font-semibold text-ink">Hatchwork simulation</h2>
+            <p className="text-[0.9375rem] text-ink-2">
+              See a bank details check and payment approval during a vendor exit with sample data.
+            </p>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void submit()}
+              className="inline-flex items-center min-h-[44px] rounded-[2px] border border-rule px-4 py-2 text-[0.9375rem] font-medium text-ink cursor-pointer hover:bg-sunk disabled:opacity-40"
+            >
+              {submitting ? "Starting demo…" : "Run Hatchwork demo"}
+            </button>
+            {runError}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex items-center justify-center py-4 lg:py-0">
       <form
-        onSubmit={(e) => void submit(e)}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(command.trim());
+        }}
         className="w-full max-w-[46rem] space-y-5 sm:space-y-6"
       >
         <p className="text-[1rem] text-ink-2">Text the agent one sentence.</p>
@@ -59,9 +112,9 @@ export function CommandStage() {
             value={command}
             onChange={(e) => setCommand(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void submit();
+                void submit(command.trim());
               }
             }}
             aria-label="Command to the agent"
@@ -78,9 +131,10 @@ export function CommandStage() {
             disabled={!command.trim() || submitting}
             className="bg-ink text-white px-6 py-2.5 min-h-[44px] rounded-[2px] text-[0.9375rem] font-medium cursor-pointer hover:bg-ink-2 disabled:opacity-40 transition-colors duration-120"
           >
-            Send
+            {submitting ? "Sending…" : "Send"}
           </button>
         </div>
+        {runError}
 
         <div className="pt-8 border-t border-hairline text-[0.9375rem] text-ink-2 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2">

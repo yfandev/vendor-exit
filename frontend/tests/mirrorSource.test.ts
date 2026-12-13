@@ -3,6 +3,13 @@ import type { AgentEvent } from "../src/contracts/events";
 import { mirrorSource } from "../src/data/mirror/mirrorSource";
 
 describe("MirrorSource real engine integration", () => {
+  it.each([
+    "Cancel our Stripe subscription",
+    "Cancel Hatchwork without paying anything",
+  ])("refuses a request outside the fixed Hatchwork demo: %s", async (command) => {
+    await expect(mirrorSource.startRun(command)).rejects.toThrow("Hatchwork demo");
+  });
+
   it("produces fraud intercept before spending-cap approval, then completes with 3 confirmations", async () => {
     const { runId } = await mirrorSource.startRun(
       "End our contract with Hatchwork and pay what we owe.",
@@ -72,7 +79,10 @@ describe("MirrorSource real engine integration", () => {
 
     await mirrorSource.approve(runId, req.payload.approvalId, "decline", "console", "no");
     const receipt = await mirrorSource.getReceipt(runId);
+    expect(receipt.cancelled).toBe(true);
     expect(receipt.payments).toHaveLength(0);
+    const completed = stream.find((event) => event.type === "run.completed");
+    expect(completed?.payload.headline).toBe("Hatchwork was cancelled. No final payment was sent.");
     expect(receipt.approvals[0]?.reply).toBe("no");
     expect(receipt.approvals[0]?.via).toBe("console");
     expect(receipt.notDone.length).toBeGreaterThan(0);

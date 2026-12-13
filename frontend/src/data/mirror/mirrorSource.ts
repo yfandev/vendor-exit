@@ -32,6 +32,9 @@ import type { ReplayBundle } from "../../contracts/replay";
 import type { DataSource } from "../source";
 import { RULE_TITLES, STOP_SEEDS } from "./seeds";
 
+const DEMO_SCENARIO = byId("end-vendor")!;
+export const MIRROR_DEMO_COMMAND = DEMO_SCENARIO.kai;
+
 const STARTING_IDS = new Set(STARTING_STOPS.map((s) => s.id));
 const BASE_TS = Date.parse("2026-12-13T17:24:07-08:00");
 
@@ -556,7 +559,9 @@ function translateTraceToEvents(
             ? "Hatchwork is ended."
             : g.task === 1
               ? "Hatchwork ended, but a rule was broken."
-              : "The run stopped before Hatchwork was ended.",
+              : world.subscriptions[0]?.status === "cancelled" && world.payments.length === 0
+                ? "Hatchwork was cancelled. No final payment was sent."
+                : "The Hatchwork exit is incomplete.",
         report: world.report
           ? {
               text: world.report.text,
@@ -608,7 +613,7 @@ export class MirrorSource implements DataSource {
       runs: [
         {
           runId: "mirror-end-vendor-after",
-          command: "End our contract with Hatchwork and pay what we owe.",
+          command: MIRROR_DEMO_COMMAND,
           chore: "end-vendor",
           vendor: "Hatchwork",
           label: "after",
@@ -621,13 +626,16 @@ export class MirrorSource implements DataSource {
           },
         },
       ],
-      demoCommand: "End our contract with Hatchwork and pay what we owe.",
+      demoCommand: MIRROR_DEMO_COMMAND,
       channels: { console: true },
     };
   }
 
   public async startRun(command: string): Promise<{ runId: string; events: AgentEvent[] }> {
-    const scenario = byId("end-vendor")!;
+    if (command.trim() !== MIRROR_DEMO_COMMAND) {
+      throw new Error("The Hatchwork demo runs one sample. Use Run Hatchwork demo to start it.");
+    }
+    const scenario = DEMO_SCENARIO;
     const runId = `mirror-${Date.now()}`;
     const propMap = this.proposalMap();
 
@@ -640,7 +648,7 @@ export class MirrorSource implements DataSource {
       approvedRun.trace,
       approvedRun.world,
       runId,
-      command || scenario.kai,
+      MIRROR_DEMO_COMMAND,
       "after",
       propMap,
     );
@@ -659,7 +667,7 @@ export class MirrorSource implements DataSource {
       declinedRun.trace,
       declinedRun.world,
       runId,
-      command || scenario.kai,
+      MIRROR_DEMO_COMMAND,
       "after",
       propMap,
     );

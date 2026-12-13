@@ -13,7 +13,7 @@ import type { ConfirmationCaptured, Source } from "../contracts/events";
 import type { ReplayBundle } from "../contracts/replay";
 import { Director } from "../data/director";
 import { liveSource } from "../data/liveSource";
-import { mirrorSource } from "../data/mirror/mirrorSource";
+import { MIRROR_DEMO_COMMAND, mirrorSource } from "../data/mirror/mirrorSource";
 import { replaySource } from "../data/replaySource";
 import type { DataSource } from "../data/source";
 import { reducer } from "./reducer";
@@ -92,9 +92,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     mirror: { available: true },
   });
   const [notice, setNotice] = useState<string | null>(null);
-  const [demoCommand, setDemoCommand] = useState<string>(
-    "End our contract with Hatchwork and pay what we owe.",
-  );
+  const [demoCommand, setDemoCommand] = useState(MIRROR_DEMO_COMMAND);
   const [stopsData, setStopsData] = useState<StopsResponse | null>(null);
   const [benchData, setBenchData] = useState<BenchSummary | null>(null);
   const [receiptData, setReceiptData] = useState<Receipt | null>(null);
@@ -208,11 +206,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const startRun = useCallback(
     async (command?: string) => {
-      unsubRef.current?.();
-      director.reset();
-      const cmd = (command ?? demoCommand).trim();
+      const cmd = (command ?? (activeSource === mirrorSource ? MIRROR_DEMO_COMMAND : demoCommand)).trim();
       if (!cmd) return;
       const { runId } = await activeSource.startRun(cmd);
+      unsubRef.current?.();
+      director.reset();
       unsubRef.current = activeSource.subscribe(
         runId,
         (ev) => director.enqueue(ev),
@@ -229,7 +227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     director.setStill(true);
     let cancelled = false;
     (async () => {
-      const { runId, events } = await mirrorSource.startRun(demoCommand);
+      const { runId, events } = await mirrorSource.startRun(MIRROR_DEMO_COMMAND);
       if (cancelled) return;
       const fullEvents = [...events];
       if (at !== "command" && at !== "invoices" && at !== "intercept" && at !== "hold") {
@@ -266,7 +264,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [demoCommand, director, initialRoute.query]);
+  }, [director, initialRoute.query]);
 
   // Fetch receipt when run completes
   useEffect(() => {

@@ -55,8 +55,9 @@
 
       <section class="card">
         <h2>What do you want to end?</h2>
+        <p id="exit-scope" class="meta">Hatchwork is the only vendor currently supported.</p>
         <form id="exit-form">
-          <textarea id="exit-text" rows="2" maxlength="400">End our contract with Hatchwork and pay what we owe.</textarea>
+          <textarea id="exit-text" rows="2" maxlength="400" aria-label="Hatchwork exit command" aria-describedby="exit-scope">End our contract with Hatchwork and pay what we owe.</textarea>
           <div class="row">
             <button class="primary" type="submit" id="start">Start the exit</button>
             <span id="start-status" class="meta"></span>

@@ -388,10 +388,10 @@ npm --prefix frontend test # React demo and event flow
 npm run e2e                # HTTP checks against Freebuff Production
 ```
 
-`npm run serve` opens a static preview at http://localhost:3000. Select **Send**
-to run the local mirror, **Continue** at the fraud intercept, then **Approve** or
-**Decline** when Kai is asked. Open the receipt to see the result. Choose **Your
-agent** to reach the sign-in page. Sign-in and live runs require the deployed
+`npm run serve` opens a static preview at http://localhost:3000. Choose **Sign in to your agent**
+to see the sign-in options or **Run Hatchwork demo** to try the fixed sample. In the demo,
+select **Continue** at the fraud intercept, then **Approve** or **Decline** when Kai is asked.
+Open the receipt to see the result. Sign-in and live runs require the deployed
 Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
 
 The homepage defaults to the local mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`

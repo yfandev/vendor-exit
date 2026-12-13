@@ -161,9 +161,9 @@ export function TopBar() {
 
         <a
           href="/agent"
-          className="inline-flex min-h-[44px] items-center whitespace-nowrap text-[0.8125rem] font-semibold text-ink underline underline-offset-4"
+          className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[2px] bg-ink px-3.5 text-[0.9375rem] font-semibold text-white hover:bg-ink-2"
         >
-          Your agent
+          Sign in
         </a>
 
         {/* Freeze seal linking to View C */}
