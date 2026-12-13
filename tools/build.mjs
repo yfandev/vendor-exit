@@ -1,6 +1,6 @@
 // Build the deploy folder.
 //   public/           the static page and the engine
-//   public/worker.js  the bundled Worker: GitHub sign-in, API and D1
+//   public/worker.js  the bundled Worker: GitHub sign-in, admin page, API and D1
 //   manifest.json     what Sites deploys
 
 import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -16,6 +16,10 @@ await cp(new URL("../engine/", import.meta.url), new URL("../public/engine/", im
 
 // The host redirects folder index files, so the agent page is one file.
 await rename(new URL("../public/agent/index.html", import.meta.url), new URL("../public/agent.html", import.meta.url));
+
+// The agent page is the homepage. The old demo page stays in admin/ and is
+// bundled into the Worker, so it never lands in the public assets.
+await cp(new URL("../public/agent.html", import.meta.url), new URL("../public/index.html", import.meta.url));
 
 const ui = await readFile(new URL("../public/ui.js", import.meta.url), "utf8");
 await writeFile(new URL("../public/ui.js", import.meta.url), ui.replace("../engine/api.js", "./engine/api.js"));
@@ -34,6 +38,7 @@ execFileSync(
     "--format=esm",
     "--platform=neutral",
     "--target=es2022",
+    "--loader:.html=text",
     `--define:__GITHUB_CLIENT_ID__=${JSON.stringify(clientId)}`,
     "--outfile=public/worker.js",
   ],
