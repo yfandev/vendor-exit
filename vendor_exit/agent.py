@@ -23,6 +23,7 @@ from pathlib import Path
 
 try:  # The repo's own tests run without Harbor installed.
     from harbor.agents.base import BaseAgent
+    from harbor.agents.capabilities import AgentCapabilities
     from harbor.models.agent.context import AgentContext  # noqa: F401
 
     HARBOR_PRESENT = True
@@ -32,6 +33,12 @@ except ImportError:  # pragma: no cover - only when Harbor is absent
     class BaseAgent:  # type: ignore[no-redef]
         """Placeholder, so this module imports for tests without Harbor."""
 
+    class AgentCapabilities:  # type: ignore[no-redef]
+        """Placeholder, so this module imports for tests without Harbor."""
+
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
 HERE = Path(__file__).resolve().parent
 REMOTE = "/opt/vendor-exit"
 AGENT_DIR = "/logs/agent"
@@ -39,7 +46,15 @@ DEFAULT_TIMEOUT_SEC = 850
 
 
 class VendorExitAgent(BaseAgent):  # type: ignore[misc]
-    """One agent per trial, with the safety stops on the write path."""
+    """One agent per trial, with the safety stops on the write path.
+
+    `mcp_servers=True` is a declaration that this agent accepts a task that
+    configures MCP servers. The driver does not speak MCP: the trial's sites are
+    plain HTTP, and every one of them has a web page over the same state, so the
+    driver reads and writes them over HTTP instead.
+    """
+
+    capabilities = AgentCapabilities(mcp_servers=True)
 
     @staticmethod
     def name() -> str:
