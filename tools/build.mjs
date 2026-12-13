@@ -1,6 +1,6 @@
 // Build the deploy folder.
 //   public/           the static page and the engine
-//   public/worker.js  the bundled Worker: sign-in, API and D1
+//   public/worker.js  the bundled Worker: GitHub sign-in, API and D1
 //   manifest.json     what Sites deploys
 
 import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -20,9 +20,23 @@ await rename(new URL("../public/agent/index.html", import.meta.url), new URL("..
 const ui = await readFile(new URL("../public/ui.js", import.meta.url), "utf8");
 await writeFile(new URL("../public/ui.js", import.meta.url), ui.replace("../engine/api.js", "./engine/api.js"));
 
+// A GitHub client ID is public, so the build writes it in once for every
+// environment. Only the client secret stays a per-environment secret.
+const clientId = process.env.GITHUB_CLIENT_ID || "";
+
 execFileSync(
   "npx",
-  ["--yes", "esbuild", "worker/index.mjs", "--bundle", "--format=esm", "--platform=neutral", "--target=es2022", "--outfile=public/worker.js"],
+  [
+    "--yes",
+    "esbuild",
+    "worker/index.mjs",
+    "--bundle",
+    "--format=esm",
+    "--platform=neutral",
+    "--target=es2022",
+    `--define:__GITHUB_CLIENT_ID__=${JSON.stringify(clientId)}`,
+    "--outfile=public/worker.js",
+  ],
   { cwd: new URL("../", import.meta.url), stdio: "inherit" },
 );
 
