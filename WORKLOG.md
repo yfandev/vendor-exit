@@ -102,6 +102,14 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - Verified the combined build, 52 Node tests, 11 frontend tests, 20 HTTP checks, and 60 Python tests. Two Python Harbor tests skipped because Harbor is unavailable locally. Integrated fixture checks covered duplicate approval rejection, cross-account media denial, streamed session announcements, live JPEG delivery and MP4 playback, history after reload, and the stale-progress state without another approval. Inspected desktop and phone-width screenshots.
 - Freebuff Production deployment and a smoke test with the project's real Notte session remain pending. The local run used provider fixtures.
 
+## Real Notte smoke test from the MacBook · 2026-12-13
+
+- The supplied Notte account could authenticate but could not access the existing project function. A temporary private copy of the repository Hatchwork function served the smoke test. The quote returned $4,800 and matching session IDs in the event stream and result. A range request confirmed that the corresponding replay contained MP4 bytes.
+- Notte returned streamed events under a generic content type. Added a regression test and changed the Worker to detect event lines from the body while retaining support for a JSON result.
+- Ran the built Worker on loopback with SQLite-backed local accounts and real Notte calls. The test portal produced payment, cancellation, and dispute confirmations BL-6YAFCD, BL-UPYAYK, and BL-LV4LFC. Inspected a real live invoice frame and verified that playback advanced in all three recordings. A second local account got 404 for the run, frame, and replay. Run history remained available at phone width. The test stubbed Smol execution and used a portal that moves no funds.
+- Passed the build, 53 Node tests, 11 frontend tests, 20 HTTP checks, and the local lifecycle check for one decision, private frames, and replay. An interim Python run hit the placeholder driver at 5eb2010. After e17ca6f restored the driver, 60 Python tests passed with two Harbor tests skipped because Harbor was unavailable locally.
+- Removed the temporary Notte function, verified its absence through Notte, and stopped the loopback server. The Freebuff deployment was outside this local test.
+
 ## Cursor vendor allowlist and GitHub sign-in · 2026-12-13
 
 - Merged upstream through 4d4559c in the separate Cursor release worktree, including the signed-in Notte live frames and replay changes. The original checkout and scratchpad were left alone.

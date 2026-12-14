@@ -148,14 +148,14 @@ test("the agent inside the machine returns the run and the grade", () => {
   assert.match(out.report.text, /Confirmation numbers/);
 });
 
-test("Notte publishes the active session before the streamed function result", async () => {
+test("Notte processes an active session before the result even when its stream is labeled as bytes", { timeout: 2000 }, async () => {
   const encoder = new TextEncoder();
   let stream;
   const body = new ReadableStream({ start(controller) { stream = controller; } });
   const payloads = [];
   const call = async (_url, init) => {
     payloads.push(JSON.parse(init.body));
-    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+    return new Response(body, { headers: { "content-type": "application/octet-stream" } });
   };
   let observed;
   const session = new Promise((resolve) => { observed = resolve; });
@@ -191,4 +191,15 @@ test("a disconnected Notte stream never repeats the approved action or invents a
   assert.equal(requests, 1);
   assert.equal(out.ok, false);
   assert.equal(out.confirmation, undefined);
+});
+
+
+test("Notte still reads a JSON result when there was no live event stream", async () => {
+  const out = await payInBrowser(ENV, 4800, async () => Response.json({
+    status: "closed",
+    session_id: "session_json",
+    result: { ok: true, confirmation: "PAY-JSON" },
+  }), () => assert.fail("unexpected live session event"));
+  assert.equal(out.sessionId, "session_json");
+  assert.equal(out.confirmation, "PAY-JSON");
 });
