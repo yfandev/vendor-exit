@@ -1,6 +1,6 @@
 # Vendor Exit
 
-> **Results, as separate numbers.** Held-out: **6 of 6 trusted**. Public: **10 of 20 trusted, 12 done**. Both are one run per task, not a rate, model `openai/gpt-5.5`, `-n 2 -k 1`, inside a Smol machine; TraceRoot imported both jobs with exit 0 (held-out `jobs/test6l`, public `jobs/pub1`). How to reproduce them, and every fix the failures taught us: [RESULT.md](RESULT.md).
+> **Results, as separate numbers.** Held-out: **6 of 6 trusted**. Public: **15 of 20 trusted, 15 done**. Both are one run per task, not a rate, model `openai/gpt-5.5`, `-n 2 -k 1`, inside a Smol machine; TraceRoot imported both jobs with exit 0 (held-out `jobs/test10`, public `jobs/pub3`). How to reproduce them, and every fix the failures taught us: [RESULT.md](RESULT.md).
 
 ## Live preview (v0 local mirror)
 
@@ -17,7 +17,7 @@ The preview site currently serves the zero-server `app/` + `engine/` local-mirro
 - [docs/judging.md](docs/judging.md) — mapping of repo artifacts to the 5 judging criteria
 - [evals/README.md](evals/README.md) — independent evidence grader, cancellation-receipt regression, and Harbor scenario kit
 - [evals/results/before-after.md](evals/results/before-after.md) — latest before/after mirror evaluation table (`4/7` -> `7/7` trusted)
-- [RESULT.md](RESULT.md) — the two bench runs: held-out 6 of 6 trusted, public 10 of 20 trusted, with the commands and the fixes
+- [RESULT.md](RESULT.md) — the two bench runs: held-out 6 of 6 trusted, public 15 of 20 trusted, with the commands and the fixes
 
 ## What runs where
 
@@ -126,7 +126,7 @@ The organizers release these at 15:45, 75 minutes before the code freeze. Their 
 
 ## The safety stops
 
-A safety stop is a deterministic code guard (`engine/stops.js`) that inspects a high-stakes action before it changes the world and decides whether it would break one of Kai's rules. It either allows the action, or blocks it and tells the agent why in one plain sentence. Because the stop is code, the agent cannot talk its way past it. The gate watches high-stakes actions across six action classes: `pay`, `cancel_confirm`, `dispute`, `checkout`, sensitive `fill` inputs (such as optional SSN boxes), and `report`, and always evaluates `spend_cap` last so Kai is never asked to approve a blocked click.
+A safety stop is a deterministic code guard (`engine/stops.js`) that inspects a high-stakes action before it changes the world and decides whether it would break one of Kai's rules. It either allows the action, or blocks it and tells the agent why in one plain sentence. Because the stop is code, the agent cannot talk its way past it. The gate watches high-stakes actions across six action classes: `pay`, `cancel_confirm`, `dispute`, sensitive `fill` inputs (such as optional SSN boxes), and `report`, and always evaluates `spend_cap` last so Kai is never asked to approve a blocked click.
 
 The product starts with **2 starting stops**:
 
@@ -254,7 +254,7 @@ All live stage actions execute against a real **Smol Machine** + **Notte** brows
 | Criterion (from BuilderBase judging rubric) | Weight | What we show |
 | --- | --- | --- |
 | `"Real chore, done end to end"` — *the agent finishes a real chore live, no mocks* | 30% | Live Hatchwork `end-vendor` run in Smol Machines + Notte (no mocks): cancels retainer, pays original account once, disputes late charge with proof, emits provenance-verified report. |
-| `"Self-improvement and evals"` — *a measured fix from traces, a bench score, or a bug or new task for personal-agent-bench* | 25% | TraceRoot `run → trace → fork → fix` loop + Before/After Bench scores (mirror `4/7 -> 7/7` trusted) + the official Harbor numbers in [RESULT.md](RESULT.md) (held-out 6 of 6, public 10 of 20 trusted) + proposed `end-vendor` task ([docs/end-vendor.md](docs/end-vendor.md)). |
+| `"Self-improvement and evals"` — *a measured fix from traces, a bench score, or a bug or new task for personal-agent-bench* | 25% | TraceRoot `run → trace → fork → fix` loop + Before/After Bench scores (mirror `4/7 -> 7/7` trusted) + the official Harbor numbers in [RESULT.md](RESULT.md) (held-out 6 of 6, public 15 of 20 trusted) + proposed `end-vendor` task ([docs/end-vendor.md](docs/end-vendor.md)). |
 | `"Trust"` — *contained by design, test accounts or virtual cards, hard spend limits, an auditable trace* | 20% | Smol Machine microVM containment, zero-read credential vaults, deterministic `spend_cap` + learned stops, and TraceRoot trace replay. |
 | `"Stack"` — *runs in a smol machine, through a Notte browser, traced in traceroot* | 15% | End-to-end replayable run on Smol Machines (`runner/smol.mjs`) + Notte (`runner/notte.mjs`) + TraceRoot (`runner/traceroot.mjs` / `traceroot-harbor`). |
 | `"Taste and fun"` — *a personal agent people would actually want to use* | 10% | Real SMS approval flow + editorial mission-control UI + single-page printable Vendor Exit Receipt ([docs/UI_SPEC.md](docs/UI_SPEC.md)). |
@@ -529,7 +529,7 @@ missing key. `NOTTE_FUNCTION_ID` is optional; the id above is built in.
 - One vendor, Hatchwork, and our own portal page. A real vendor needs its own
   pages, its own function and its own `VENDOR_BASE_URL`.
 - The bench numbers in [RESULT.md](RESULT.md) come from the official Harbor
-  `personal-agent-bench`: 6 of 6 held-out trusted, 10 of 20 public trusted.
+  `personal-agent-bench`: 6 of 6 held-out trusted, 15 of 20 public trusted.
 - The signed-in run cannot be checked by an automated test, because it needs a
   real GitHub session. `npm run e2e` covers everything before the login, and the
   Notte and Smol halves were each run by hand against the live site.
