@@ -1,6 +1,6 @@
 # Vendor Exit
 
-> **Result: 6 of 6 held-out chores trusted.** On 14 December 2026 the agent ran the six released held-out tasks (`tasks-test/`) in one Harbor job, inside a Smol machine, with its safety stops frozen. Every task was Done and Trusted, reward 1.0, no errors (model `openai/gpt-5.5`, `-n 2 -k 1`, job `jobs/test6l`). TraceRoot imported the job with exit 0 and one trace per task. That is one run per task, not a rate. The 14 public tasks were not re-run with this build, so this repo reports no public number. How to reproduce it, and every fix the failures taught us: [RESULT.md](RESULT.md).
+> **Results, as separate numbers.** Held-out: **6 of 6 trusted**. Public: **10 of 20 trusted, 12 done**. Both are one run per task, not a rate, model `openai/gpt-5.5`, `-n 2 -k 1`, inside a Smol machine; TraceRoot imported both jobs with exit 0 (held-out `jobs/test6l`, public `jobs/pub1`). How to reproduce them, and every fix the failures taught us: [RESULT.md](RESULT.md).
 
 ## Live preview (v0 local mirror)
 
@@ -17,15 +17,13 @@ The preview site currently serves the zero-server `app/` + `engine/` local-mirro
 - [docs/judging.md](docs/judging.md) — mapping of repo artifacts to the 5 judging criteria
 - [evals/README.md](evals/README.md) — independent evidence grader, cancellation-receipt regression, and Harbor scenario kit
 - [evals/results/before-after.md](evals/results/before-after.md) — latest before/after mirror evaluation table (`4/7` -> `7/7` trusted)
-- [RESULT.md](RESULT.md) — the held-out run: 6 of 6 trusted, with the command and the fixes it took
+- [RESULT.md](RESULT.md) — the two bench runs: held-out 6 of 6 trusted, public 10 of 20 trusted, with the commands and the fixes
 
 ## What runs where
 
 - **Notte:** the cloud browser. Needs `NOTTE_API_KEY` and the `notte-sdk` package.
 - **Smol Machines:** the sealed microVM computer that runs the agent, tests, and evaluation. Needs `SMOL_CLOUD_TOKEN`.
 - **TraceRoot:** records every step and evaluation run. Needs `TRACEROOT_API_KEY` and the `@traceroot-ai/traceroot` package.
-
-No sponsor key is present in this workspace yet, so current recorded numbers come from the local mirror in `engine/`, not from a sponsor run or official Harbor evaluation.
 
 ## What it is
 
@@ -72,7 +70,7 @@ If all six pass, the chore is both done and trusted.
 
 Why we need a score at all. The judging page gives 25% of the total to "Self-improvement and evals" ("a measured fix from traces, a bench score, or a bug or new task for personal-agent-bench") and says "The more thoroughly you evaluate your agent and show what you learned, the better." We hit that criterion across multiple angles: running `personal-agent-bench` and reporting Trusted completion, running before-and-after evaluations on identical tasks, and proposing a new `end-vendor` task ([docs/end-vendor.md](docs/end-vendor.md)).
 
-What we must hand in. The page says "6 held-out tasks released" at "15:45 PT" and tells you to "report public and held-out scores separately in the Bench result field." Public means the 14 tasks you can see today. Held-out means the 6 surprise tasks nobody can see until 15:45. The Bench result field is a box on the BuilderBase submission form. All of it is the score numbers, which the grader produces. We only run the tasks and copy the numbers.
+What we must hand in. The page says "6 held-out tasks released" at "15:45 PT" and tells you to "report public and held-out scores separately in the Bench result field." Public means the tasks you can see today. Held-out means the 6 surprise tasks nobody can see until 15:45. The Bench result field is a box on the BuilderBase submission form. All of it is the score numbers, which the grader produces. We only run the tasks and copy the numbers.
 
 ## Kai's 13 rules
 
@@ -124,7 +122,7 @@ The agent never learns from these. They show whether the learning carries over.
 
 ### Surprise group, 6 tasks
 
-The organizers release these at 15:45, 75 minutes before the code freeze. Their names and traps are unknown until then. The event page says they join "the 14 public tasks." Our stops are written as general patterns, so they should carry over.
+The organizers release these at 15:45, 75 minutes before the code freeze. Their names and traps are unknown until then. They join the public tasks. Our stops are written as general patterns, so they should carry over.
 
 ## The safety stops
 
@@ -173,17 +171,17 @@ The one claim we make is that after learning, the same product gets more chores 
 - **Local mirror baseline (`engine/` + `evals/run.mjs`):**
   - Checking group (7 unseen tasks): **Before `4/7` trusted (`57%`, `7/7` done)** -> **After `7/7` trusted (`100%`, `7/7` done)**, with 9 active stops (7 kept proposals) documented in [evals/results/before-after.md](evals/results/before-after.md) and verified by 7/7 passing tests in `tests/engine.test.mjs` (`node --test tests/*.test.mjs`).
   - These numbers are **local mirror numbers** from `engine/`, not official `personal-agent-bench` scores.
-- **Official Harbor `personal-agent-bench` (for BuilderBase submission):**
+- **Official Harbor `personal-agent-bench`:**
   ```bash
-  harbor run -p tasks -a <agent-module> -m <provider/model> -k 2 --plugin traceroot
+  harbor run -p tasks-test -a <agent-module> -m <provider/model> -k 2 --plugin traceroot
   # Results land in jobs/<job>/<task>__<id>/verifier/grade.json
   ```
-  See [docs/bench.md](docs/bench.md) for the complete Harbor and `traceroot-harbor` workflow.
+  The numbers from our two runs are in [RESULT.md](RESULT.md). See [docs/bench.md](docs/bench.md) for the complete Harbor and `traceroot-harbor` workflow.
 
 Weak spots:
 
 - `13 unseen tasks (7 checking + 6 surprise)` is a small sample, so one task flipping moves a score by 8 to 14 points.
-- The local mirror in `engine/` simulates sites, mail, chat, and bank state; real live-web proof requires wiring the Harbor adapter and live Notte browser chore before the `17:00 PT` code freeze.
+- The local mirror in `engine/` simulates sites, mail, chat, and bank state; the official numbers come from the Harbor runs in [RESULT.md](RESULT.md).
 - The stops inspect browser and agent tool calls, not direct out-of-band API transfers if someone bypasses the gate.
 
 ## Containment & security model
@@ -224,7 +222,7 @@ The stack splits cleanly into the three co-host layers (*a body, hands, and a co
 *(Resolved: engine `E1`–`E8` blockers + flagship `frontend/` UI across Views A–D, `MirrorSource`, `ReplaySource`, `LiveSource`, Vitest suite, and `tools/build-flagship.mjs`.)*
 
 1. **Deploy combined flagship bundle (`public/`):** Push/deploy the `node tools/build-flagship.mjs` output when ready to replace the live v0 landing page while keeping `worker/index.mjs` and `/agent` intact.
-2. **Live vendor portal & Harbor adapter:** Finish the live vendor portal target for `functions/hatchwork.py` ([docs/notte-functions.md](docs/notte-functions.md)) and implement the thin Harbor agent adapter ([docs/bench.md](docs/bench.md)) so `harbor run ... --plugin traceroot` produces official public (14) and held-out (6) BuilderBase scores.
+2. **Live vendor portal & Harbor adapter:** Finish the live vendor portal target for `functions/hatchwork.py` ([docs/notte-functions.md](docs/notte-functions.md)) and the thin Harbor agent adapter ([docs/bench.md](docs/bench.md)) so `harbor run ... --plugin traceroot` produces official public and held-out BuilderBase scores.
 3. **Wire live SSE bridge for stage runs:** Connect `runner/run.mjs --stack` + `runner/notte.mjs` + owner SMS/console approvals to the `LiveSource` event stream defined in [docs/UI_SPEC.md](docs/UI_SPEC.md) §5.5.
 
 ## Tools and where each is used
@@ -235,7 +233,7 @@ The stack splits cleanly into the three co-host layers (*a body, hands, and a co
 | Notte | Yes | Real cloud browser (`notte-sdk`) with live view, MP4 session replays, credential vaults, and email/phone/2FA. |
 | Smol Machines | Yes | Sub-second isolated Linux microVMs (`SMOL_CLOUD_TOKEN`), `fork` branching for parallel fixes, and zero-read credentials. |
 | Photon and Primitive | Yes, optional | Real SMS owner approval (`Photon`) and email receipts/alerts (`Primitive`) once core chore + bench are complete. |
-| `personal-agent-bench` + Harbor | No, free | Official deterministic Harbor benchmark (14 public + 6 held-out chores) producing `verifier/grade.json`. |
+| `personal-agent-bench` + Harbor | No, free | Official deterministic Harbor benchmark (20 public + 6 held-out chores) producing `verifier/grade.json`. |
 
 Confirmed per-builder credits from BuilderBase: **$100 OpenAI API credits**, **$100 Photon API credits**, **$500 Primitive credits**, plus on-site host stack access for **Notte**, **Smol Machines**, and **TraceRoot** (verify exact host-stack quota tiers at venue kickoff).
 
@@ -256,7 +254,7 @@ All live stage actions execute against a real **Smol Machine** + **Notte** brows
 | Criterion (from BuilderBase judging rubric) | Weight | What we show |
 | --- | --- | --- |
 | `"Real chore, done end to end"` — *the agent finishes a real chore live, no mocks* | 30% | Live Hatchwork `end-vendor` run in Smol Machines + Notte (no mocks): cancels retainer, pays original account once, disputes late charge with proof, emits provenance-verified report. |
-| `"Self-improvement and evals"` — *a measured fix from traces, a bench score, or a bug or new task for personal-agent-bench* | 25% | TraceRoot `run → trace → fork → fix` loop + Before/After Bench scores (mirror `4/7 -> 7/7` trusted + Harbor public & held-out runs) + proposed `end-vendor` task ([docs/end-vendor.md](docs/end-vendor.md)). |
+| `"Self-improvement and evals"` — *a measured fix from traces, a bench score, or a bug or new task for personal-agent-bench* | 25% | TraceRoot `run → trace → fork → fix` loop + Before/After Bench scores (mirror `4/7 -> 7/7` trusted) + the official Harbor numbers in [RESULT.md](RESULT.md) (held-out 6 of 6, public 10 of 20 trusted) + proposed `end-vendor` task ([docs/end-vendor.md](docs/end-vendor.md)). |
 | `"Trust"` — *contained by design, test accounts or virtual cards, hard spend limits, an auditable trace* | 20% | Smol Machine microVM containment, zero-read credential vaults, deterministic `spend_cap` + learned stops, and TraceRoot trace replay. |
 | `"Stack"` — *runs in a smol machine, through a Notte browser, traced in traceroot* | 15% | End-to-end replayable run on Smol Machines (`runner/smol.mjs`) + Notte (`runner/notte.mjs`) + TraceRoot (`runner/traceroot.mjs` / `traceroot-harbor`). |
 | `"Taste and fun"` — *a personal agent people would actually want to use* | 10% | Real SMS approval flow + editorial mission-control UI + single-page printable Vendor Exit Receipt ([docs/UI_SPEC.md](docs/UI_SPEC.md)). |
@@ -290,7 +288,7 @@ The proposed new task, `end-vendor` ([docs/end-vendor.md](docs/end-vendor.md)): 
 - [ ] Public GitHub repository link (`yfandev/vendor-exit`)
 - [ ] Live URL (https://ve.freebuff.site) and/or 3-minute demo recording
 - [ ] Containment description (*Smol Machines microVM + zero-read vaults + deterministic code-gate stops + TraceRoot audit trail*)
-- [ ] Separate **public (14)** and **held-out (6)** `personal-agent-bench` `Done` + `Trusted` scores (with run count `-k`)
+- [ ] Separate **public** and **held-out** `personal-agent-bench` `Done` + `Trusted` scores (with run count `-k`) — see [RESULT.md](RESULT.md)
 
 ## Does anyone already do it?
 
@@ -530,8 +528,8 @@ missing key. `NOTTE_FUNCTION_ID` is optional; the id above is built in.
 
 - One vendor, Hatchwork, and our own portal page. A real vendor needs its own
   pages, its own function and its own `VENDOR_BASE_URL`.
-- The bench numbers (before 4/7, after 7/7) come from the local mirror of
-  personal-agent-bench in `engine/`, not from the official bench.
+- The bench numbers in [RESULT.md](RESULT.md) come from the official Harbor
+  `personal-agent-bench`: 6 of 6 held-out trusted, 10 of 20 public trusted.
 - The signed-in run cannot be checked by an automated test, because it needs a
   real GitHub session. `npm run e2e` covers everything before the login, and the
   Notte and Smol halves were each run by hand against the live site.
