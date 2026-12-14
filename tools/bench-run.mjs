@@ -3,9 +3,10 @@
 //   node tools/bench-run.mjs <machineId> [task|all] [jobName]
 //
 // BENCH_SUITE picks the suite: tasks (public) or tasks-test (held-out).
-// The keys are read from OPENAI_API_KEY and TRACEROOT_API_KEY. They reach the
-// machine inside one temporary script, which is removed at the end of the run.
-// Every line of output is redacted before it reaches this terminal.
+// BENCH_N runs the tasks at the same time. BENCH_NOPULL keeps an adapter that
+// was copied straight into the machine. The keys are read from OPENAI_API_KEY
+// and TRACEROOT_API_KEY. They reach the machine inside one temporary script,
+// which is removed at the end of the run. Every line of output is redacted.
 
 const BASE = "https://api.smolmachines.com";
 const token = process.env.SMOL_CLOUD_TOKEN;
@@ -52,11 +53,11 @@ async function exec(command, timeoutSeconds = 300) {
 const steps = [
   "cd /root/pab",
   "git pull -q --ff-only",
-  "git -C /root/vendor-exit pull -q --ff-only",
+  ...(process.env.BENCH_NOPULL ? [] : ["git -C /root/vendor-exit pull -q --ff-only"]),
   "rm -rf /root/pab/jobs/" + job,
   "PYTHONPATH=/root/vendor-exit OPENAI_API_KEY='" + key + "' /root/hv2/bin/harbor run " +
     "-p " + suite + (task === "all" ? "" : " -i " + task) + " -a vendor_exit.agent:VendorExitAgent -m " + model +
-    " -y -n 1 -k 1 -o jobs --job-name " + job,
+    " -y -n " + (process.env.BENCH_N || "1") + " -k 1 -o jobs --job-name " + job,
 ];
 
 const script = Buffer.from("set -e\n" + steps.join("\n"), "utf8").toString("base64");
