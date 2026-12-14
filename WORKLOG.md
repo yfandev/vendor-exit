@@ -210,3 +210,11 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - A dedicated key in the owner's Notte workspace runs the recorder against a reserved demo origin with only built assets. The credentials remain in owner-only storage on Studio. The recorder exercises the visible controls and saves the Notte MP4, with no subscription or Smol machine involved.
 
 - Integrated the pilot's follow-up at 53d4992, including Chrome companion 0.2.1 and the Stripe cancellation readback update. The final build passed 136 Node tests, 13 frontend tests, and 23 HTTP checks. The signed-in setup passed at 390px, and the updated desktop training sequence showed the allowlist block, approval, and five history entries. The tested Freebuff archive contains only the build output and deployment manifest.
+
+## Live Cursor preflight · 2026-12-13
+
+- The target for the live demo is the owner's real Cursor Pro Plus subscription. Training recordings are separate evidence. At desktop width, the official Stripe review exposed exactly one matching account and the end date. Narrower layouts hide the account, so the companion now tells the user to widen the billing tab.
+- The official portal uses Cursor's legacy cursor.sh return link and renders its confirmation action with hidden progress text. Companion v0.2.2 handles both while retaining the exact account, merchant and terms checks. The same parser found the live confirmation control in a read-only preflight. Renewal stayed on during this check.
+- The combined build and all 121 Node tests passed. The production package URL still returned 404. Production deployment and a recorded live cancellation through Vendor Exit remain pending.
+
+- Ported the v0.2.2 confirmation fix onto the merged main release without changing the Worker or app screens. The combined build passed 137 Node, 13 frontend, and 23 HTTP checks. Python guards and adapters passed 60 tests with two Harbor-dependent skips. All 53 Python eval tests passed. A real Chromium extension verified the legacy Cursor link, a single approval on the Stripe-shaped confirmation control, and readback after reopening details. Retention and revocation passed in separate disposable fixtures. The package has the existing extension identity and permissions.

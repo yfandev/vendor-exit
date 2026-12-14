@@ -27,6 +27,9 @@ function element(innerText, options = {}) {
     innerText,
     getClientRects: () => options.hidden ? [] : [{}],
     closest: () => options.ariaHidden ? {} : null,
+    querySelectorAll: (selector) => selector === '[aria-hidden="true"]' && options.hiddenCopy
+      ? [element(options.hiddenCopy)]
+      : [],
     getAttribute: (name) => {
       if (name === "aria-label") return options.ariaLabel ?? null;
       if (name === "aria-disabled" && options.ariaDisabled) return "true";
@@ -105,6 +108,7 @@ test("untrusted origin, merchant, wrong account and ambiguous account are blocke
   for (const options of [
     { pageOrigin: "https://billing.stripe.com.example.test" },
     { merchantUrl: "https://cursor.com.example.test/dashboard/billing" },
+    { merchantUrl: "https://cursor.sh.example.test/dashboard/billing" },
     { merchantUrl: "https://" },
     { billingAccount: "other@example.test" },
     { billingAccount: email + "\nother@example.test" },
@@ -124,6 +128,24 @@ test("matching approval clicks only the uniquely selected control", () => {
     assert.equal(portal.run(action, approval.fingerprint).status, "submitted");
     assert.deepEqual(portal.clicks, [label]);
   }
+});
+
+test("the live Stripe cancellation button ignores its hidden progress label", () => {
+  const controls = [{ label: "Cancel plan", text: "Cancel plan\nConfirming..." }];
+  const lines = review.slice(0, 3);
+  const visibleProgress = fixture({ lines, controls });
+  const fingerprint = visibleProgress.run("inspect").fingerprint;
+  assert.equal(visibleProgress.run("cancel", fingerprint).status, "blocked");
+  assert.deepEqual(visibleProgress.clicks, []);
+
+  const idleStripe = fixture({
+    lines,
+    merchantUrl: "https://cursor.sh/",
+    controls: [{ ...controls[0], hiddenCopy: "Confirming..." }],
+  });
+  assert.equal(idleStripe.run("inspect").status, "review");
+  assert.equal(idleStripe.run("cancel", fingerprint).status, "submitted");
+  assert.deepEqual(idleStripe.clicks, ["Cancel plan"]);
 });
 
 test("changed dates, amounts, subscription, and unavailable controls require a new review", () => {
