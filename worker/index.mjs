@@ -90,6 +90,7 @@ async function schema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS agents (sub TEXT PRIMARY KEY, number INTEGER NOT NULL, created_at TEXT NOT NULL, stops TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, sub TEXT NOT NULL, text TEXT NOT NULL, vendor TEXT NOT NULL, status TEXT NOT NULL, events TEXT NOT NULL, tail TEXT NOT NULL, amount REAL NOT NULL, created_at TEXT NOT NULL, decided_at TEXT)"),
     db.prepare("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, sub TEXT NOT NULL, login TEXT, name TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS vendor_allowlist (sub TEXT NOT NULL, vendor TEXT NOT NULL, PRIMARY KEY (sub, vendor))"),
   ]);
 }
 
@@ -110,6 +111,7 @@ async function githubStart(request, env) {
   const target = new URL("https://github.com/login/oauth/authorize");
   target.searchParams.set("client_id", clientId(env));
   target.searchParams.set("redirect_uri", `${siteOrigin(env)}/auth/github/callback`);
+  target.searchParams.set("prompt", "select_account");
   // No scope: the Worker reads only the public id, login and name of the account.
   target.searchParams.set("state", state);
   return redirect(target.href, [
@@ -235,6 +237,13 @@ async function googleCallback(request, env) {
   }
 
   return startSession(env, cookies, GOOGLE_STATE_COOKIE, profile.user);
+}
+
+async function cursorAllowed(db, sub) {
+  const permission = await db.prepare("SELECT 1 FROM vendor_allowlist WHERE sub = ? AND vendor = 'cursor'")
+    .bind(sub)
+    .first();
+  return Boolean(permission);
 }
 
 async function agentFor(db, user) {
@@ -373,6 +382,25 @@ async function route(request, env, context) {
   await schema(env.DB);
   const user = await userOf(request, env);
   if (!user) return json({ error: "Sign in required" }, 401);
+  if (p === "/api/vendors/cursor") {
+    const owner = user.sub;
+    if (request.method === "GET") {
+      return json({ enabled: await cursorAllowed(env.DB, owner), owner });
+    }
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+    const body = await request.json().catch(() => null);
+    if (typeof body?.enabled !== "boolean" || Object.keys(body).length !== 1) {
+      return json({ error: "Choose whether to enable Cursor cancellations." }, 400);
+    }
+    const { enabled } = body;
+    const sql = enabled
+      ? "INSERT INTO vendor_allowlist (sub, vendor) VALUES (?, 'cursor') ON CONFLICT (sub, vendor) DO NOTHING"
+      : "DELETE FROM vendor_allowlist WHERE sub = ? AND vendor = 'cursor'";
+    await env.DB.prepare(sql).bind(owner).run();
+    return json({ enabled, owner });
+  }
+
   const runDetail = p.match(/^\/api\/runs\/([0-9a-f-]{36})(?:\/browser\/(pay|cancel|dispute)\/(frame|replay))?$/);
   if (runDetail && request.method === "GET") {
     const [, id, step, media] = runDetail;
@@ -407,6 +435,7 @@ async function route(request, env, context) {
     return json({
       user: { name: user.name, login: user.login },
       agent,
+      vendors: { cursor: await cursorAllowed(env.DB, user.sub) },
       proposals: proposalsFor(agent.stopIds),
       runs: (runs.results || []).map(readRun),
     });
@@ -417,7 +446,7 @@ async function route(request, env, context) {
     const wanted = String(body.text || "").trim().slice(0, 400);
     if (!wanted) return json({ error: "Write what you want to end." }, 400);
     if (!/hatchwork/i.test(wanted)) {
-      return json({ error: "Only Hatchwork is set up today. Name Hatchwork, or we add that vendor first." }, 400);
+      return json({ error: "This form starts the Hatchwork demo. Use the dedicated Cursor section for Cursor billing." }, 400);
     }
     const agent = readAgent(row);
     const next = plan(agent.stopIds);

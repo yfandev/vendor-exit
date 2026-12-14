@@ -76,7 +76,9 @@ export function AgentPage() {
       ) : (
         <main className="mx-auto max-w-[44rem] px-4 py-14 sm:px-8 sm:py-24">
           <div className="border-t-2 border-ink pt-5">
-            <h1 className="font-serif text-4xl sm:text-5xl">Your exit agent</h1>
+            <h1 className="font-serif text-4xl sm:text-5xl">
+              {state.status === "signed-out" ? "Sign in to your agent" : "Your exit agent"}
+            </h1>
             {state.status === "loading" && <p className="mt-4 text-ink-2" role="status">Loading your agent…</p>}
             {state.status === "error" && (
               <>
@@ -86,7 +88,9 @@ export function AgentPage() {
             )}
             {state.status === "signed-out" && (
               <>
-                <p className="mt-4 text-ink-2">Sign in to manage your safety stops and vendor exits.</p>
+                {state.providers.github && (
+                  <p className="mt-4 text-ink-2">Vendor Exit uses your public GitHub profile to identify your agent.</p>
+                )}
                 <div className="mt-5 flex flex-wrap gap-3">
                   {state.providers.github && (
                     <a className="agent-button agent-button-primary" href="/auth/github?returnTo=/agent">Continue with GitHub</a>

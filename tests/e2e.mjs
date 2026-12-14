@@ -31,7 +31,11 @@ const get = (path, init = {}) => fetch(BASE + path, { redirect: "manual", ...ini
 
 console.log(`End to end: ${BASE}\n`);
 
-for (const [path, title] of [["/", "Vendor Exit"], ["/agent", "Your agent · Vendor Exit"]]) {
+for (const [path, title] of [
+  ["/", "Vendor Exit"],
+  ["/agent", "Your agent · Vendor Exit"],
+  ["/live", "Live run · Vendor Exit"],
+]) {
   await check(`${path} serves its React page and assets`, async () => {
     const res = await get(path);
     ok(res.status === 200, `status ${res.status}`);
@@ -57,6 +61,17 @@ for (const [path, title] of [["/", "Vendor Exit"], ["/agent", "Your agent · Ven
     }
   });
 }
+
+await check("the agent serves the Cursor companion and its setup", async () => {
+  const res = await get("/agent");
+  ok(res.status === 200, 'Agent page status ' + res.status);
+  const html = await res.text();
+  ok(/<meta name="cursor-companion-id" content="[a-p]{32}"\s*\/>/.test(html), "no companion ID");
+  const bundle = await get("/agent/vendor-exit-cursor.zip");
+  ok(bundle.status === 200, "missing companion download");
+  const bytes = new Uint8Array(await bundle.arrayBuffer());
+  ok(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04, "companion download is not a ZIP archive");
+});
 
 await check("/agent/ redirects to /agent", async () => {
   const res = await get("/agent/");
@@ -92,6 +107,17 @@ await check("the API answers 401 without a session", async () => {
   ok(res.status === 401, `status ${res.status}`);
   ok((await res.json()).error === "Sign in required", "wrong error");
   ok(String(res.headers.get("cache-control") || "").includes("no-store"), "not private");
+});
+
+await check("only a signed-in owner can read or change the Cursor allowlist", async () => {
+  const path = "/api/vendors/cursor";
+  ok((await get(path)).status === 401, "anonymous read was not refused");
+  const update = await get(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: HOST },
+    body: JSON.stringify({ enabled: true }),
+  });
+  ok(update.status === 401, "anonymous update was not refused");
 });
 
 await check("a write from another origin is refused", async () => {
@@ -131,6 +157,7 @@ await check("the sign-in redirect is correct", async () => {
   ok(to.origin === "https://github.com", `origin ${to.origin}`);
   ok(to.pathname === "/login/oauth/authorize", `path ${to.pathname}`);
   ok(Boolean(to.searchParams.get("client_id")), "no client_id");
+  ok(to.searchParams.get("prompt") === "select_account", "GitHub account picker is missing");
   ok(to.searchParams.get("redirect_uri") === `${HOST}/auth/github/callback`, "wrong redirect_uri");
   ok(!to.searchParams.get("scope"), `scope must be empty, got ${to.searchParams.get("scope")}`);
   ok(Boolean(to.searchParams.get("state")), "no state");
@@ -202,10 +229,15 @@ await check("the vendor page the browser pays on is served at /hatchwork", async
   ok(html.includes("acct 8821"), "no account on file");
 });
 
-await check("the vendor cancellation page is served", async () => {
+await check("the retainer page offers cancellation only for an active sandbox", async () => {
   const res = await get("/hatchwork/account/retainer");
   ok(res.status === 200, `status ${res.status}`);
-  ok((await res.text()).includes("Cancel retainer"), "no cancel button");
+  const html = await res.text();
+  const active = html.includes('<dd id="status">Active</dd>');
+  const settled = html.includes('<dd id="status">Cancelled</dd>');
+  const empty = html.includes("No sandbox subscription is open.");
+  ok(active || settled || empty, "the retainer state is missing");
+  ok(html.includes('<button id="cancel"') === active, "the cancellation control disagrees with the retainer state");
 });
 
 await check("the old /vendor path is gone", async () => {

@@ -42,7 +42,7 @@ export type Run = {
 };
 
 export type Stops = { agent: Agent; proposals: Stop[] };
-export type Workspace = Stops & { runs: Run[] };
+export type Workspace = Stops & { runs: Run[]; vendors: { cursor: boolean } };
 
 export type Decision = "approve" | "decline";
 export type DecisionResult = {
@@ -85,6 +85,8 @@ export const startExit = (text: string) => post<{ run: Run }>("/api/exit", { tex
 export const decideRun = (id: string, decision: Decision) =>
   post<DecisionResult>(`${runPath(id)}/decision`, { decision }, true);
 export const keepStop = (id: string) => post<Stops>("/api/stops", { id });
+export const setCursorAllowed = (enabled: boolean) =>
+  post<{ enabled: boolean }>("/api/vendors/cursor", { enabled });
 
 export async function getBrowserFrame(id: string, step: BrowserAction, signal: AbortSignal): Promise<Blob> {
   const response = await fetch(`${runPath(id)}/browser/${step}/frame`, { credentials: "same-origin", signal });

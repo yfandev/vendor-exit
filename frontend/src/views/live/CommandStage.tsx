@@ -2,6 +2,24 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatMoney } from "../../lib/format";
 import { useApp } from "../../state/context";
 
+const DEMO_STEPS = {
+  intro: {
+    heading: "Try the demo",
+    detail: "First cancel a Grok subscription, then handle a vendor exit with safety checks.",
+    action: "Start the demo",
+  },
+  grok: {
+    heading: "Cancel Grok subscription",
+    detail: "Turn off renewal for the sample subscription. Access stays active until the billing period ends.",
+    action: "Cancel Grok in demo",
+  },
+  hatchwork: {
+    heading: "Simulated renewal is off",
+    detail: "Grok access continues through the end of the billing period. Next, check payment details and approval for Hatchwork.",
+    action: "Continue to Hatchwork",
+  },
+};
+
 export function CommandStage() {
   const { state, availability, demoCommand, stopsData, startRun } = useApp();
   const isDemo = state.source === "mirror" || !availability[state.source].available;
@@ -9,6 +27,12 @@ export function CommandStage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [demoStep, setDemoStep] = useState<keyof typeof DEMO_STEPS>("intro");
+  const demoHeading = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    if (isDemo && demoStep !== "intro") demoHeading.current?.focus();
+  }, [demoStep, isDemo]);
 
   useEffect(() => {
     setCommand(demoCommand);
@@ -56,11 +80,18 @@ export function CommandStage() {
   );
 
   if (isDemo) {
+    const step = DEMO_STEPS[demoStep];
+    const advanceDemo = () => {
+      if (demoStep === "intro") setDemoStep("grok");
+      else if (demoStep === "grok") setDemoStep("hatchwork");
+      else void submit();
+    };
+
     return (
       <div className="h-full flex items-center justify-center py-4 lg:py-0">
-        <section aria-labelledby="sign-in-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
+        <section aria-labelledby="agent-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
           <div className="space-y-3">
-            <h1 id="sign-in-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
+            <h1 id="agent-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
               Your own exit agent
             </h1>
             <p className="text-[1rem] sm:text-[1.125rem] text-ink-2">
@@ -68,16 +99,16 @@ export function CommandStage() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
-                href="/live"
+                href="/agent"
                 className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
               >
-                Run live demo
+                Open your agent
               </a>
               <a
-                href="/agent"
+                href="/live"
                 className="inline-flex items-center min-h-[48px] rounded-[2px] border border-rule px-5 py-2.5 text-[1rem] font-medium text-ink hover:bg-sunk"
               >
-                Sign in to your agent
+                Run live demo
               </a>
             </div>
             <p className="text-[0.9375rem] text-ink-3">
@@ -85,21 +116,27 @@ export function CommandStage() {
             </p>
           </div>
 
-          <div className="space-y-2 border-t border-hairline pt-5">
-            <h2 className="text-[1rem] font-semibold text-ink">Walkthrough with sample data</h2>
-            <p className="text-[0.9375rem] text-ink-2">
-              See a bank details check and payment approval during a vendor exit with sample data.
-            </p>
+          <section aria-labelledby="demo-step" className="space-y-2 border-t border-hairline pt-5">
+            <h2
+              id="demo-step"
+              ref={demoHeading}
+              tabIndex={-1}
+              className="text-[1rem] font-semibold text-ink"
+            >
+              {step.heading}
+            </h2>
+            <p className="text-[0.9375rem] text-ink-2">{step.detail}</p>
+            <p className="text-[0.875rem] text-ink-3">Demo with sample data.</p>
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void submit()}
+              onClick={advanceDemo}
               className="inline-flex items-center min-h-[44px] rounded-[2px] border border-rule px-4 py-2 text-[0.9375rem] font-medium text-ink cursor-pointer hover:bg-sunk disabled:opacity-40"
             >
-              {submitting ? "Starting demo…" : "Run Hatchwork demo"}
+              {submitting ? "Starting Hatchwork…" : step.action}
             </button>
             {runError}
-          </div>
+          </section>
         </section>
       </div>
     );

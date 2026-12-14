@@ -329,7 +329,7 @@ An owner sends one text, such as "End our contract with Hatchwork." The agent do
 - It files a dispute, with proof attached, if a charge arrives after the cancellation.
 - It sends a report that lists only confirmation numbers it actually saw on a screen.
 
-This works for any single vendor. Closing a whole company is the same job repeated for each vendor.
+Hatchwork demonstrates the complete exit. Cursor support covers the direct-billed monthly Pro Plus subscription.
 
 The pain in one sentence: ending a vendor by hand takes hours, and one wrong click can pay a fraudster, buy an unwanted extra, or leave the subscription running.
 
@@ -337,7 +337,7 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 
 | Path | What it is |
 | --- | --- |
-| `/` | Public Vendor Exit demo. Run the Hatchwork scenario, see the safety stops, and open the receipt. |
+| `/` | Public demo. Cancel the sample Grok subscription, then run Hatchwork and open its receipt. |
 | `/agent` | Sign in and manage your agent, approvals, safety stops, and run history in React. |
 | `/admin` | The monitoring page from the bench. Owner only, checked by the server. |
 | `/api/agent` | The signed-in agent, its stops, and its runs. |
@@ -347,7 +347,8 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 | `/api/runs/:id/browser/:step/frame` | Live Hatchwork browser image for the run owner. |
 | `/api/runs/:id/browser/:step/replay` | Replay status and a short-lived video URL for the run owner. |
 | `/api/stops` | Keep one more stop on this agent. |
-| `/auth/github` | GitHub sign-in. `/auth/signin` and `/auth/signout` follow. |
+| `/api/vendors/cursor` | Read or update Cursor access for the signed-in agent. |
+| `/auth/github` | GitHub OAuth start. `/auth/github/callback` verifies the account and returns to the agent. |
 | `/auth/google` | Google sign-in (enabled when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set). |
 | `/auth/session` | Who is signed in (`user`) plus `{ providers: { github, google } }`. |
 | `/hatchwork/account`, `/hatchwork/account/invoice`, `/hatchwork/account/retainer`, `/hatchwork/disputes` | The Hatchwork portal. One path per vendor; the Notte browser opens these pages and clicks them. |
@@ -391,8 +392,8 @@ npm --prefix frontend test # React demo and event flow
 npm run e2e                # HTTP checks against Freebuff Production
 ```
 
-`npm run serve` opens a static preview at http://localhost:3000. Choose **Sign in to your agent**
-to see the sign-in options or **Run Hatchwork demo** to try the fixed sample. In the demo,
+`npm run serve` opens a static preview at http://localhost:3000. Choose **Open your agent**
+to see the sign-in options or **Start the demo** to see the Grok cancellation simulation and then the Hatchwork exit. In the demo,
 select **Continue** at the fraud intercept, then **Approve** or **Decline** when Kai is asked.
 Open the receipt to see the result. Sign-in and live runs require the deployed
 Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
@@ -400,6 +401,16 @@ Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
 The homepage defaults to the local mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
 only when its event-stream backend is configured. Set `VITE_ENABLE_RECORDED_DEMO=true`
 when the build includes a replay index and bundles under `frontend/public/replays/`.
+
+## Cursor Pro Plus billing
+
+In **Your agent → Vendor allowlist**, choose **Allow Cursor** to enable the Cursor (Grok) renewal workflow for the direct-billed monthly Cursor Pro Plus plan. Cursor starts disallowed for every agent. The setting is saved to your agent and takes effect on the page as soon as it saves. Use **Disallow Cursor** to block new billing actions, including on an open review. Changes already submitted to the billing portal are handled there.
+
+The desktop Chrome companion reads the linked Stripe portal, displays the terms, performs the chosen action, and reads the plan details again to verify the result. Sign in to Cursor directly in the billing tab. The companion keeps sign-in and billing details in the browser. Mobile browsers can open the official billing page directly.
+
+The build uses the zip command to package the companion at /agent/vendor-exit-cursor.zip. From the agent page, download it and use Load unpacked on Chrome's extensions page. The package accepts requests from the production Vendor Exit origin only. The existing Hatchwork demo remains separate.
+
+The billing workflow waits for user approval of a specific offer or cancellation. If the account or terms change, or Stripe's result cannot be verified, check the original billing page before taking another action.
 
 ## Deploy
 
