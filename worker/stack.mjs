@@ -46,15 +46,27 @@ export function notteSessionId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
 }
 
-// Only the typed session announcement and final result leave the provider stream.
-async function readFunctionStream(stream, onSession) {
+// Notte's runner can return event lines under a generic content type. Read
+// the wire format without waiting for the whole body when it streams.
+async function readFunctionResponse(stream, onSession) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let pending = "";
+  let format;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       pending += decoder.decode(value, { stream: !done });
+      if (!format) {
+        const first = pending.trimStart()[0];
+        if (first) format = first === "{" ? "json" : "events";
+        else if (done) return null;
+      }
+      if (format !== "events") {
+        if (pending.length > 1_048_576) throw new Error("Invalid Notte response");
+        if (done) return JSON.parse(pending);
+        continue;
+      }
       const lines = pending.split("\n");
       pending = done ? "" : lines.pop();
       if (pending.length > 1_048_576) throw new Error("Invalid Notte event");
@@ -95,8 +107,8 @@ async function callFunction(env, variables, call, onSession) {
     if (!res.ok) {
       return { ok: false, refused: "Notte returned " + res.status + " before this step could be verified." };
     }
-    body = onSession && res.headers?.get("content-type")?.includes("text/event-stream")
-      ? await readFunctionStream(res.body, onSession)
+    body = onSession && res.body
+      ? await readFunctionResponse(res.body, onSession)
       : await res.json();
   } catch {
     return { ok: false, refused: "The connection to Notte ended before this step could be verified." };
