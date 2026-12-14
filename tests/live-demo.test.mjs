@@ -50,10 +50,16 @@ test("the retainer page shows the vendor's record, and only the server can chang
   // The click commits on the server before the page says anything.
   assert.match(active, /xhr\.open\("POST", "\/hatchwork\/account\/retainer\/cancel", false\)/);
 
+  const view = vendorPage("/hatchwork/account/retainer", await readSubscription(db, sub.id), { readOnly: true });
+  assert.match(view, /<dd id="status">Active<\/dd>/);
+  assert.doesNotMatch(view, /<button|<script/, "the record view has no buttons and no script");
+
   const first = await cancelSubscription(db, sub.id);
   assert.equal(first.ok, true);
   assert.match(first.confirmation, /^BL-[A-Z0-9]{6}$/);
   assert.equal((await cancelSubscription(db, sub.id)).ok, false, "a cancelled subscription cannot be cancelled again");
+  assert.match(vendorPage("/hatchwork/disputes"), /id="dispute"/, "the other pages keep their script");
+  assert.match(vendorPage("/hatchwork/disputes"), /<script>/);
   assert.equal((await cancelSubscription(db, "SBX-NOPE00")).ok, false);
   assert.equal((await cancelSubscription(db, "'; DROP TABLE x; --")).ok, false);
 

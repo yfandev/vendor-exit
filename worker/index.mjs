@@ -318,7 +318,8 @@ async function route(request, env, context) {
     const sub = p === "/hatchwork/account/retainer"
       ? await readSubscription(env.DB, account === null ? undefined : account)
       : undefined;
-    return html(vendorPage(p, sub));
+    // A page opened for one account is the record view the live page shows.
+    return html(vendorPage(p, sub, { readOnly: account !== null }));
   }
 
   if (!p.startsWith("/api/")) {

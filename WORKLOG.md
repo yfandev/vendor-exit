@@ -90,3 +90,26 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - Ran the built Worker on loopback with SQLite-backed local accounts and real Notte calls. The test portal produced payment, cancellation, and dispute confirmations BL-6YAFCD, BL-UPYAYK, and BL-LV4LFC. Inspected a real live invoice frame and verified that playback advanced in all three recordings. A second local account got 404 for the run, frame, and replay. Run history remained available at phone width. The test stubbed Smol execution and used a portal that moves no funds.
 - Passed the build, 53 Node tests, 11 frontend tests, 20 HTTP checks, and the local lifecycle check for one decision, private frames, and replay. An interim Python run hit the placeholder driver at 5eb2010. After e17ca6f restored the driver, 60 Python tests passed with two Harbor tests skipped because Harbor was unavailable locally.
 - Removed the temporary Notte function, verified its absence through Notte, and stopped the loopback server. The Freebuff deployment was outside this local test.
+
+## Live demo button (2026-12-13, 16:45 PT)
+
+- Goal: one **Run live demo** button for judges. It starts a fresh sandbox run, changes the
+  subscription's state in the test vendor portal, and verifies the result on screen.
+- `worker/vendor.mjs`: the retainer page is now a D1 record (`hatchwork_subscriptions`). The
+  Confirm cancellation click makes a synchronous POST to `/hatchwork/account/retainer/cancel` and
+  shows the server's `BL-` number. The deployed Notte function is unchanged: same selectors, same text.
+  `?acct=SBX-…` renders a read-only record view.
+- `worker/live-demo.mjs` + routes in `worker/index.mjs`: `POST /api/live-demo`, `POST /api/live-demo/:id/run`,
+  `GET /api/live-demo/:id[/frame|/replay]`. No sign-in. One run at a time (6 min stale), 40 runs a day.
+  The steps run in order: sandbox, Smol (all 11 stops, must be trusted), Notte cancel, then verify the record.
+- `worker/agent-exit.mjs`: the signed-in exit opens a fresh subscription first.
+- `frontend/live.html` + `src/live/LivePage.tsx`: the /live page. The homepage's primary button is now
+  **Run live demo**. The mirror demo stays as "Walkthrough with sample data".
+- Verified locally: `npm test` 58/58, Vitest 11/11, Python 27 + 35 OK, `npm run build` OK.
+  - The click contract was checked in real Chromium against a slow (400 ms) server using the function's
+    selectors. `functions/hatchwork.py:check_cancel` accepted the page text.
+  - A full browser run of `/live` against the bundled `public/worker.js` in Node passed at 1365×900 and
+    390×844. It used a SQLite D1, and stubs for the Smol and Notte APIs. The Notte stub makes the same
+    cancel POST the click makes.
+- Not verified: a production run with the real Notte and Smol (no keys on this machine), and the Sites
+  deploy (no deploy access from here). TraceRoot is not in the Worker path.

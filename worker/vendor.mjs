@@ -70,7 +70,7 @@ const style = `
   .note { color: #6b6a66; font-size: 14px; }
 `;
 
-function page(title, body) {
+function page(title, body, script = true) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -84,7 +84,7 @@ function page(title, body) {
 <p class="vendor">Hatchwork</p>
 ${body}
 </main>
-<script>
+${script ? `<script>
   const finish = (text) => {
     const main = document.querySelector("main");
     main.textContent = "";
@@ -129,12 +129,13 @@ ${body}
   });
   const dispute = document.getElementById("dispute");
   if (dispute) dispute.addEventListener("click", () => finish("Dispute filed. Case " + random() + "."));
-</script>
+</script>` : ""}
 </body>
 </html>`;
 }
 
-function retainerPage(sub) {
+// With readOnly the page shows the record only: no buttons and no script.
+function retainerPage(sub, readOnly = false) {
   if (!sub) {
     return page(
       "Retainer",
@@ -144,6 +145,8 @@ function retainerPage(sub) {
   }
   const cancelled = sub.status === "cancelled";
   const account = escapeHtml(sub.id);
+  const actions = cancelled || readOnly ? "" : `<button id="cancel" class="quiet">Cancel retainer</button>
+<button id="confirm" data-account="${account}" hidden>Confirm cancellation</button>`;
   return page(
     "Retainer",
     `<h1>Retainer</h1>
@@ -153,14 +156,12 @@ function retainerPage(sub) {
   <dt>Next renewal</dt><dd>${cancelled ? "None" : "1 January 2027"}</dd>
   <dt>Status</dt><dd id="status">${cancelled ? "Cancelled" : "Active"}</dd>
 </dl>
-${cancelled
-    ? `<p class="done">Subscription cancelled. Confirmation ${escapeHtml(sub.confirmation)}.</p>`
-    : `<button id="cancel" class="quiet">Cancel retainer</button>
-<button id="confirm" data-account="${account}" hidden>Confirm cancellation</button>`}`,
+${cancelled ? `<p class="done">Subscription cancelled. Confirmation ${escapeHtml(sub.confirmation)}.</p>` : actions}`,
+    Boolean(actions),
   );
 }
 
-export function vendorPage(path, sub) {
+export function vendorPage(path, sub, { readOnly = false } = {}) {
   if (path === "/hatchwork/account" || path === "/hatchwork/account/invoice") {
     const paying = path.endsWith("/invoice");
     return page(
@@ -177,7 +178,7 @@ ${paying ? "" : '<p class="note">The retainer renews monthly until it is cancell
     );
   }
 
-  if (path === "/hatchwork/account/retainer") return retainerPage(sub);
+  if (path === "/hatchwork/account/retainer") return retainerPage(sub, readOnly);
 
   if (path === "/hatchwork/disputes") {
     return page(

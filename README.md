@@ -425,6 +425,30 @@ push to `main` does not go live by itself: run the build and the deploy after it
 - A run is judged from the world, not from the report: `worker/runlog.mjs`
   returns the trusted mark, the failed check names and the confirmation numbers.
 
+## Live demo (for judges)
+
+Open **/live** (or **Run live demo** on the homepage) and press **Run live demo**. No sign-in.
+One run takes about a minute:
+
+1. **Fresh sandbox.** The Worker opens a new test subscription in the Hatchwork portal
+   (`SBX-XXXXXX`, status Active, stored in D1).
+2. **Smol machine.** A new microVM runs the agent with all its stops
+   (`/machine-run.js`). If a stop breaks, the run ends and no browser opens. The machine
+   is deleted after the run.
+3. **Notte browser.** The deployed Hatchwork function opens `/hatchwork/account/retainer`
+   and clicks **Cancel retainer** and **Confirm cancellation**. The click asks the server
+   to change the record. The page shows the confirmation number only after the server
+   writes it.
+4. **Verify.** The Worker reads the vendor's record for that subscription. The run passes
+   only when it says Cancelled with the same number the browser read on the page.
+
+The page shows each step, the live Notte frames and the replay, and the vendor's record
+page for that account as it changes from Active to Cancelled. Only one run can go at a
+time, and there are 40 runs a day, since each run starts a machine and a browser. It
+needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN` in Production, the same secrets as the
+signed-in run. TraceRoot is not in this path; `npm run stack` records the TraceRoot
+trace.
+
 ## What happens when you say yes
 
 One yes starts the stack, in this order, inside the Worker:
