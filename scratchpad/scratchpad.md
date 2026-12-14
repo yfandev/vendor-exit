@@ -57,3 +57,8 @@ Please do the following for yfandev/vendor-exit (https://ve.freebuff.site):
 4. Follow `AGENTS.md` going forward:
 - Always `git pull --rebase` before editing/committing and run `npm test` (earlier `2c916f7` accidentally overwrote the `worker/index.mjs` OAuth fix).
 - When relevant, have a read-only subagent read `scratchpad/*.md` and return only what applies.
+
+---
+
+# Add a section that deletes old runs
+# 
