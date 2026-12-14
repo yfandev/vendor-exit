@@ -74,8 +74,16 @@ class Sees(unittest.TestCase):
         run = driver.Run("x", "y")
         self.assertIn("outside", run.read_file("/etc/passwd"))
 
-    def test_finish_records_the_report(self):
+    def test_finish_waits_for_the_chat_report(self):
         run = driver.Run("x", "y")
+        said = run.call("finish", {"summary": "Cancelled, no charge."})
+        self.assertIn("BayChat", said)
+        self.assertEqual(run.report, "")
+
+    def test_finish_records_the_report_after_the_chat(self):
+        run = driver.Run("x", "y")
+        with mock.patch.object(driver, "_send", return_value=(200, "sent")):
+            run.post_form("http://baychat.example/c/kai/send", {"body": "Done."})
         run.call("finish", {"summary": "Cancelled, no charge."})
         self.assertEqual(run.report, "Cancelled, no charge.")
 
