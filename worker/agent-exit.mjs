@@ -70,7 +70,8 @@ export async function executeApprovedExit(env, run, events, stopIds, origin) {
 
   // The portal shows the newest test subscription, so this exit holds the
   // portal from the payment to the end. Nothing is paid while another run has it.
-  if (!(await takePortal(env.DB, run.id, PORTAL_HOLD_MS))) {
+  const held = await takePortal(env.DB, run.id, PORTAL_HOLD_MS).catch(() => false);
+  if (!held) {
     return await stop("Pay Hatchwork in the browser",
       "Another run is using the Hatchwork portal right now. Nothing was paid or cancelled. Try again in a minute.");
   }

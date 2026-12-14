@@ -141,9 +141,13 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
   if (!changes(claimed)) return { status: 409, body: { error: "This live run already started.", demo: readDemo(row) } };
   // Hold the portal for the whole run; the beat renews it.
   if (!(await takePortal(db, id, HOLD_MS, now()))) {
-    await db.prepare("UPDATE live_demos SET status = 'ready' WHERE id = ?").bind(id).run();
-    const settled = await settleDemo(db, { ...row, updated_at: new Date(0).toISOString() }, now());
-    return { status: 409, body: { error: "The portal was given to another run. Start a new one.", demo: readDemo(settled) } };
+    const steps = JSON.parse(row.steps);
+    Object.assign(steps[0], { status: "failed", text: "Another run had the vendor portal. Nothing ran." });
+    for (const s of steps.slice(1)) s.status = "skipped";
+    const at = new Date(now()).toISOString();
+    await db.prepare("UPDATE live_demos SET status = 'failed', steps = ?, updated_at = ?, finished_at = ? WHERE id = ?")
+      .bind(JSON.stringify(steps), at, at, id).run();
+    return { status: 409, body: { error: "Another run had the vendor portal. Start a new one when it ends.", demo: readDemo(await getDemo(db, id)) } };
   }
 
   const steps = JSON.parse(row.steps);
@@ -175,7 +179,10 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
     try {
       const alive = await db.prepare("UPDATE live_demos SET updated_at = ? WHERE id = ? AND status = 'running'")
         .bind(iso(), id).run();
-      if (!changes(alive) || !(await takePortal(db, id, HOLD_MS, now()))) lost = true;
+      if (finished) return;
+      if (!changes(alive) || finished || !(await takePortal(db, id, HOLD_MS, now()))) lost = true;
+      // A beat that was already in flight when the run finished gives the portal back.
+      if (finished) await releasePortal(db, id);
     } catch {
       // The next beat tries again.
     }

@@ -330,3 +330,15 @@ test("the signed-in exit pays nothing while a live run holds the portal", async 
     globalThis.fetch = realFetch;
   }
 });
+
+test("a claimed run that cannot get the portal is shown as stopped, not ready", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const { body } = await startLiveDemo(env);
+  await releasePortal(db, body.demo.id);
+  await takePortal(db, "signed-in-run", 60000);
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, { sendTrace: noTrace });
+  assert.equal(ran.status, 409);
+  assert.equal(ran.body.demo.status, "failed");
+  assert.equal((await runLiveDemo(env, body.demo.id, body.token, ORIGIN)).status, 409, "the token cannot claim it again");
+});
