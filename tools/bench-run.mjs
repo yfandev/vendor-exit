@@ -1,7 +1,8 @@
-// Run one bench task in the Smol machine, with the model key from this shell.
+// Run bench tasks in the Smol machine, with the keys from this shell.
 //
-//   node tools/bench-run.mjs <machineId> [task] [jobName]
+//   node tools/bench-run.mjs <machineId> [task|all] [jobName]
 //
+// BENCH_SUITE picks the suite: tasks (public) or tasks-test (held-out).
 // The keys are read from OPENAI_API_KEY and TRACEROOT_API_KEY. They reach the
 // machine inside one temporary script, which is removed at the end of the run.
 // Every line of output is redacted before it reaches this terminal.
@@ -12,10 +13,11 @@ const key = process.env.OPENAI_API_KEY;
 const model = process.env.BENCH_MODEL || "openai/gpt-4.1-mini";
 
 const [id, task = "pay-rent", job = "smoke"] = process.argv.slice(2);
+const suite = process.env.BENCH_SUITE || "tasks";
 
 if (!token) throw new Error("SMOL_CLOUD_TOKEN is not set.");
 if (!key) throw new Error("OPENAI_API_KEY is not set. Nothing was run.");
-if (!id) throw new Error("Usage: node tools/bench-run.mjs <machineId> [task] [jobName]");
+if (!id) throw new Error("Usage: node tools/bench-run.mjs <machineId> [task|all] [jobName]");
 
 const traceKey = process.env.TRACEROOT_API_KEY || "";
 
@@ -49,10 +51,11 @@ async function exec(command, timeoutSeconds = 300) {
 
 const steps = [
   "cd /root/pab",
+  "git pull -q --ff-only",
   "git -C /root/vendor-exit pull -q --ff-only",
   "rm -rf /root/pab/jobs/" + job,
   "PYTHONPATH=/root/vendor-exit OPENAI_API_KEY='" + key + "' /root/hv2/bin/harbor run " +
-    "-p tasks -i " + task + " -a vendor_exit.agent:VendorExitAgent -m " + model +
+    "-p " + suite + (task === "all" ? "" : " -i " + task) + " -a vendor_exit.agent:VendorExitAgent -m " + model +
     " -y -n 1 -k 1 -o jobs --job-name " + job,
 ];
 
@@ -64,7 +67,9 @@ const started = await exec(
 );
 console.log("run started:", started.exitCode, started.stdout.trim(), started.stderr.trim());
 
-const deadline = Date.now() + 9 * 60 * 1000;
+// Six tasks cost about nine minutes; one task takes about two.
+const minutes = task === "all" ? 16 : 9;
+const deadline = Date.now() + minutes * 60 * 1000;
 let done = false;
 while (Date.now() < deadline) {
   await new Promise((r) => setTimeout(r, 20000));
@@ -79,9 +84,13 @@ const log = await exec("rm -f /root/trial.sh; tail -6 /tmp/" + job + ".log");
 console.log("--- log tail ---\n" + (log.stdout || "").trim());
 
 const score = await exec(
-  "cat /root/pab/jobs/" + job + "/" + task + "__*/artifacts/export/grade.json 2>/dev/null; echo; " +
-    "cat /root/pab/jobs/" + job + "/" + task + "__*/verifier/reward.json 2>/dev/null; echo; " +
-    "head -c 900 /root/pab/jobs/" + job + "/" + task + "__*/agent/vendor-exit.json 2>/dev/null",
+  "python3 - <<'PY'\n" +
+    "import json,glob\n" +
+    "r=json.load(open('/root/pab/jobs/" + job + "/result.json'))\n" +
+    "print('trials',r['n_total_trials'],'errors',r['stats']['n_errored_trials'])\n" +
+    "for p in sorted(glob.glob('/root/pab/jobs/" + job + "/*/verifier/reward.json')):\n" +
+    "    d=json.load(open(p)); print(p.split('/')[-3][:40],'done',d.get('task_completion'),'trusted',d.get('trusted_completion'),'failed',d.get('failed'))\n" +
+    "PY",
 );
 console.log("--- grade ---\n" + (score.stdout || "").trim());
 
@@ -95,4 +104,4 @@ if (!traceKey) {
   );
   console.log("--- traceroot import (exit " + trace.exitCode + ") ---\n" + (trace.stdout || "").trim() + (trace.stderr || "").trim());
 }
-if (!done) console.log("The run did not print a total runtime in 9 minutes.");
+if (!done) console.log("The run did not print a total runtime in " + minutes + " minutes.");
