@@ -1,5 +1,6 @@
 import { History, Lock, WifiOff } from "lucide-react";
 import type { Source } from "../contracts/events";
+import { GitHubMark } from "../primitives/GitHubMark";
 import { Timer } from "../primitives/Timer";
 import { useApp } from "../state/context";
 import type { ViewTab } from "../state/state";
@@ -12,7 +13,7 @@ const TABS: { id: ViewTab; label: string }[] = [
 ];
 
 export function TopBar() {
-  const { state, tab, setTab, availability, stopsData, switchSource } = useApp();
+  const { state, tab, setTab, availability, stopsData, signedIn, switchSource } = useApp();
   const vendorName = state.run?.vendor?.name;
   const profile = state.run?.profile;
   const activeStopsCount =
@@ -164,10 +165,19 @@ export function TopBar() {
 
         {!hasAgentLinkInStage && (
           <a
-            href="/agent"
-            className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[2px] bg-ink px-3.5 text-[0.9375rem] font-semibold text-white hover:bg-ink-2"
+            href={signedIn ? "/agent" : "/auth/github?returnTo=/agent"}
+            className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-[2px] bg-ink px-3.5 text-[0.9375rem] font-semibold text-white hover:bg-ink-2"
           >
-            Your agent
+            {signedIn ? (
+              "Your agent"
+            ) : (
+              <>
+                <GitHubMark size={16} />
+                <span>
+                  Sign in<span className="sr-only sm:not-sr-only"> with GitHub</span>
+                </span>
+              </>
+            )}
           </a>
         )}
 

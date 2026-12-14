@@ -13,12 +13,10 @@ const hooks = registerHooks({
 let worker;
 try {
   globalThis.__GITHUB_CLIENT_ID__ = "";
-  globalThis.__GOOGLE_CLIENT_ID__ = "";
   ({ default: worker } = await import("../worker/index.mjs"));
 } finally {
   hooks.deregister();
   delete globalThis.__GITHUB_CLIENT_ID__;
-  delete globalThis.__GOOGLE_CLIENT_ID__;
 }
 
 const origin = "https://vendor-exit.example";

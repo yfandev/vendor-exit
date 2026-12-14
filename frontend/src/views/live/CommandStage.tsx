@@ -3,11 +3,12 @@ import { formatMoney } from "../../lib/format";
 import { useApp } from "../../state/context";
 
 import { ALL_RECORDED_RUNS } from "../../data/recordedRuns";
+import { GitHubMark } from "../../primitives/GitHubMark";
 import { RecordedRunFallback } from "../../primitives/RecordedRunFallback";
 import { GrokDemo } from "./GrokDemo";
 
 export function CommandStage() {
-  const { state, availability, demoCommand, stopsData, startRun } = useApp();
+  const { state, availability, demoCommand, stopsData, signedIn, startRun } = useApp();
   const isDemo = state.source === "mirror" || !availability[state.source].available;
   const [command, setCommand] = useState(demoCommand);
   const [submitting, setSubmitting] = useState(false);
@@ -72,10 +73,11 @@ export function CommandStage() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <a
-                href="/agent"
-                className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
+                href={signedIn ? "/agent" : "/auth/github?returnTo=/agent"}
+                className="inline-flex items-center gap-2 min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
               >
-                Open your agent
+                {!signedIn && <GitHubMark size={18} />}
+                <span>{signedIn ? "Open your agent" : "Sign in with GitHub"}</span>
               </a>
               <a
                 href="/live"

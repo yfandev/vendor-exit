@@ -2,7 +2,7 @@ export type Account = { login: string; name: string };
 
 export type Session = {
   user: Account | null;
-  providers: { github: boolean; google: boolean };
+  providers: { github: boolean };
 };
 
 export type Stop = { id: string; sentence: string };

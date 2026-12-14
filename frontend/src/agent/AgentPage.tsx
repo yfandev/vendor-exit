@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { GitHubMark } from "../primitives/GitHubMark";
 import { AgentWorkspace } from "./AgentWorkspace";
 import { ApiError, getSession, getWorkspace, type Account, type Session, type Workspace } from "./api";
 
@@ -88,20 +89,19 @@ export function AgentPage() {
             )}
             {state.status === "signed-out" && (
               <>
-                {state.providers.github && (
-                  <p className="mt-4 text-ink-2">Vendor Exit uses your public GitHub profile to identify your agent.</p>
+                {state.providers.github ? (
+                  <>
+                    <p className="mt-4 text-ink-2">Vendor Exit uses your public GitHub profile to identify your agent.</p>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      <a className="agent-button agent-button-primary" href="/auth/github?returnTo=/agent">
+                        <GitHubMark size={18} />
+                        <span>Sign in with GitHub</span>
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-4 text-ink-2" role="status">GitHub sign-in is currently unavailable.</p>
                 )}
-                <div className="mt-5 flex flex-wrap gap-3">
-                  {state.providers.github && (
-                    <a className="agent-button agent-button-primary" href="/auth/github?returnTo=/agent">Continue with GitHub</a>
-                  )}
-                  {state.providers.google && (
-                    <a className="agent-button" href="/auth/google?returnTo=/agent">Continue with Google</a>
-                  )}
-                  {!state.providers.github && !state.providers.google && (
-                    <p role="status">Sign-in is currently unavailable.</p>
-                  )}
-                </div>
               </>
             )}
           </div>

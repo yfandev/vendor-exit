@@ -1,8 +1,7 @@
-// Agent ownership uses the stable account ID within each sign-in provider.
+// The server for the agent page. Sign-in is GitHub. Agent ownership uses the stable GitHub account ID.
 import { evalFixture } from "./eval-fixture.mjs";
 
 import { START_IDS, plan, cleanIds, proposalsFor, runFacts, stopsFor } from "./runlog.mjs";
-import { buildGoogleAuthUrl, exchangeGoogleCode, fetchGoogleUser } from "./google-auth.mjs";
 import { missingStack } from "./stack.mjs";
 import { executeApprovedExit, readRun } from "./agent-exit.mjs";
 import { notteFrame, notteReplay } from "./notte-evidence.mjs";
@@ -13,19 +12,15 @@ import adminPage from "../admin/demo.html";
 
 const SESSION_COOKIE = "ve_session";
 const STATE_COOKIE = "ve_state";
-const GOOGLE_STATE_COOKIE = "ve_google_state";
 const RETURN_COOKIE = "ve_return";
 const SESSION_DAYS = 30;
 
 const siteOrigin = (env) => (env.APP_ORIGIN || "https://ve.freebuff.site").replace(/\/$/, "");
 
-// Public OAuth client IDs are embedded at build time and overridden by env vars.
-// Client secrets remain private in Sites -> Secrets -> Production.
+// Public OAuth client ID is embedded at build time and overridden by env vars.
+// Client secret remains private in Sites -> Secrets -> Production.
 const BUILD_CLIENT_ID = __GITHUB_CLIENT_ID__;
-const BUILD_GOOGLE_CLIENT_ID = __GOOGLE_CLIENT_ID__;
 const clientId = (env) => env.GITHUB_CLIENT_ID || BUILD_CLIENT_ID;
-const googleClientId = (env) => env.GOOGLE_CLIENT_ID || BUILD_GOOGLE_CLIENT_ID;
-const googleEnabled = (env) => Boolean(googleClientId(env) && env.GOOGLE_CLIENT_SECRET);
 
 // Who may open the monitoring page. Set ADMIN_LOGINS to a comma list to change it.
 const admins = (env) => String(env.ADMIN_LOGINS || "yfandev")
@@ -129,7 +124,7 @@ async function githubCallback(request, env) {
     return text("GitHub sign-in is not set up. The GitHub client secret is missing from this site's Production secrets.", 503);
   }
   if (!code || !state || state !== cookies[STATE_COOKIE]) {
-    return text("Sign-in did not start on this site. Go back and press Continue with GitHub again.", 400);
+    return text("Sign-in did not start on this site. Go back and press Sign in with GitHub again.", 400);
   }
 
   const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
@@ -183,62 +178,6 @@ async function startSession(env, cookies, stateCookie, user) {
   ]);
 }
 
-async function googleStart(request, env) {
-  if (!googleEnabled(env)) {
-    return text(
-      "Google sign-in is not set up. GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing from this site's Production secrets.",
-      503,
-    );
-  }
-  const state = random(16);
-  const href = buildGoogleAuthUrl({
-    clientId: googleClientId(env),
-    origin: siteOrigin(env),
-    state,
-  });
-  return redirect(href, [
-    cookie(GOOGLE_STATE_COOKIE, state, 600),
-    cookie(RETURN_COOKIE, safeReturn(new URL(request.url).searchParams.get("returnTo")), 600),
-  ]);
-}
-
-async function googleCallback(request, env) {
-  const url = new URL(request.url);
-  const oauthError = url.searchParams.get("error");
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  const cookies = readCookies(request);
-  if (!googleEnabled(env)) {
-    return text(
-      "Google sign-in is not set up. GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing from this site's Production secrets.",
-      503,
-    );
-  }
-  if (oauthError) {
-    return text("Google sign-in was cancelled or refused. Go back and try again.", 400);
-  }
-  if (!code || !state || state !== cookies[GOOGLE_STATE_COOKIE]) {
-    return text("Sign-in did not start on this site. Go back and press Continue with Google again.", 400);
-  }
-
-  const token = await exchangeGoogleCode({
-    code,
-    clientId: googleClientId(env),
-    clientSecret: env.GOOGLE_CLIENT_SECRET,
-    origin: siteOrigin(env),
-  });
-  if (!token.ok) {
-    return text(`Google refused the sign-in: ${token.error}.`, 502);
-  }
-
-  const profile = await fetchGoogleUser({ accessToken: token.accessToken });
-  if (!profile.ok) {
-    return text(profile.error, 502);
-  }
-
-  return startSession(env, cookies, GOOGLE_STATE_COOKIE, profile.user);
-}
-
 async function cursorAllowed(db, sub) {
   const permission = await db.prepare("SELECT 1 FROM vendor_allowlist WHERE sub = ? AND vendor = 'cursor'")
     .bind(sub)
@@ -277,8 +216,6 @@ async function route(request, env, context) {
 
   if (p === "/auth/github") return githubStart(request, env);
   if (p === "/auth/github/callback") return githubCallback(request, env);
-  if (p === "/auth/google") return googleStart(request, env);
-  if (p === "/auth/google/callback") return googleCallback(request, env);
 
   if (p === "/admin") {
     await schema(env.DB);
@@ -300,7 +237,6 @@ async function route(request, env, context) {
       user,
       providers: {
         github: Boolean(clientId(env)),
-        google: googleEnabled(env),
       },
     });
   }
@@ -309,7 +245,7 @@ async function route(request, env, context) {
     await schema(env.DB);
     const token = readCookies(request)[SESSION_COOKIE];
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(token).run();
-    return redirect(siteOrigin(env) + "/agent", [cookie(SESSION_COOKIE, "", 0)]);
+    return redirect(siteOrigin(env) + "/", [cookie(SESSION_COOKIE, "", 0)]);
   }
 
   // The Confirm cancellation click. It changes the vendor's record, then the

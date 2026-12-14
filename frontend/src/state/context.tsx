@@ -57,6 +57,7 @@ interface AppContextValue {
   setActiveConfirmation: (c: ConfirmationCaptured["payload"] | null) => void;
   keySheetOpen: boolean;
   setKeySheetOpen: (open: boolean) => void;
+  signedIn: boolean;
   switchSource: (next: Source) => void;
   startRun: (command?: string) => Promise<void>;
   releaseHold: () => void;
@@ -102,6 +103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeConfirmation, setActiveConfirmation] =
     useState<ConfirmationCaptured["payload"] | null>(null);
   const [keySheetOpen, setKeySheetOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   const unsubRef = useRef<(() => void) | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -202,6 +204,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Check whether the visitor already has an authenticated GitHub session.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/auth/session", { credentials: "same-origin", signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { user?: unknown } | null) => {
+        if (!controller.signal.aborted && data?.user) {
+          setSignedIn(true);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const startRun = useCallback(
@@ -365,6 +381,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveConfirmation,
     keySheetOpen,
     setKeySheetOpen,
+    signedIn,
     switchSource,
     startRun,
     releaseHold,

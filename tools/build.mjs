@@ -16,10 +16,9 @@ await cp(new URL("../engine/", import.meta.url), new URL("../public/engine/", im
 const ui = await readFile(new URL("../public/ui.js", import.meta.url), "utf8");
 await writeFile(new URL("../public/ui.js", import.meta.url), ui.replace("../engine/api.js", "./engine/api.js"));
 
-// Public OAuth client IDs are safe to embed at build time; client secrets stay
-// in per-environment secrets.
+// The public GitHub OAuth client ID is safe to embed at build time; the client
+// secret stays in per-environment secrets.
 const clientId = process.env.GITHUB_CLIENT_ID || "";
-const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
 
 execFileSync(
   "npx",
@@ -33,7 +32,6 @@ execFileSync(
     "--target=es2022",
     "--loader:.html=text",
     `--define:__GITHUB_CLIENT_ID__=${JSON.stringify(clientId)}`,
-    `--define:__GOOGLE_CLIENT_ID__=${JSON.stringify(googleClientId)}`,
     "--outfile=public/worker.js",
   ],
   { cwd: new URL("../", import.meta.url), stdio: "inherit" },
@@ -76,7 +74,7 @@ const worker = await readFile(new URL("../public/worker.js", import.meta.url), "
 const built = await readdir(out);
 
 if (!worker.includes("/auth/github")) throw new Error("The worker bundle has no sign-in route.");
-if (!worker.includes("/auth/google")) throw new Error("The worker bundle has no Google sign-in route.");
+if (worker.includes("/auth/google")) throw new Error("The worker bundle still contains a Google sign-in route.");
 if (!worker.includes("bench run and the stops")) throw new Error("The worker bundle has no admin page.");
 if (!worker.includes("api.notte.cc")) throw new Error("The worker bundle has no Notte call.");
 if (!worker.includes("api.smolmachines.com")) throw new Error("The worker bundle has no Smol call.");

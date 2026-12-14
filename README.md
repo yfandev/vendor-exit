@@ -317,7 +317,7 @@ One text ends a vendor. Code stops the dangerous click.
 
 **Live:** https://ve.freebuff.site
 
-Each person who signs in with GitHub (or Google when configured) gets one agent.
+Each person who signs in with GitHub gets one agent.
 The agent has its own safety stops and its own runs. It stops for one yes before money moves.
 
 ## What it is
@@ -337,8 +337,8 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 
 | Path | What it is |
 | --- | --- |
-| `/` | Public demo. Cancel the sample Grok subscription, then run Hatchwork and open its receipt. |
-| `/agent` | Sign in and manage your agent, approvals, safety stops, and run history in React. |
+| `/` | Public demo and direct **Sign in with GitHub** entry (goes straight into `/agent`, skipping a second sign-in page). |
+| `/agent` | Your signed-in agent, approvals, safety stops, and run history in React (GitHub-only fallback if visited signed out). |
 | `/admin` | The monitoring page from the bench. Owner only, checked by the server. |
 | `/api/agent` | The signed-in agent, its stops, and its runs. |
 | `/api/exit` | Start an exit. It stops at the payment and waits for a yes. |
@@ -348,9 +348,8 @@ The pain in one sentence: ending a vendor by hand takes hours, and one wrong cli
 | `/api/runs/:id/browser/:step/replay` | Replay status and a short-lived video URL for the run owner. |
 | `/api/stops` | Keep one more stop on this agent. |
 | `/api/vendors/cursor` | Read or update Cursor access for the signed-in agent. |
-| `/auth/github` | GitHub OAuth start. `/auth/github/callback` verifies the account and returns to the agent. |
-| `/auth/google` | Google sign-in (enabled when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set). |
-| `/auth/session` | Who is signed in (`user`) plus `{ providers: { github, google } }`. |
+| `/auth/github` | GitHub OAuth start. `/auth/github/callback` verifies the account and returns to `/agent`. |
+| `/auth/session` | Who is signed in (`user`) plus `{ providers: { github } }`. |
 | `/hatchwork/account`, `/hatchwork/account/invoice`, `/hatchwork/account/retainer`, `/hatchwork/disputes` | The Hatchwork portal. One path per vendor; the Notte browser opens these pages and clicks them. |
 | `/machine-run.js` | The agent program a Smol machine fetches and runs. |
 
@@ -374,12 +373,6 @@ D1. The cookie holds a random token, `HttpOnly`, `Secure`, `SameSite=Lax`.
 GitHub app settings: homepage `https://ve.freebuff.site`, callback
 `https://ve.freebuff.site/auth/github/callback`.
 
-Google OAuth 2.0 (optional/one-click): set authorized redirect URI
-`https://ve.freebuff.site/auth/google/callback`, pass `GOOGLE_CLIENT_ID` at build
-time (or in env), and add `GOOGLE_CLIENT_SECRET` in **Sites → the site →
-Secrets → Production**. When configured, `/auth/session` advertises `providers.google: true`
-and the sign-in gate reveals **Continue with Google** alongside GitHub.
-
 ## Run it
 
 ```sh
@@ -392,8 +385,8 @@ npm --prefix frontend test # React demo and event flow
 npm run e2e                # HTTP checks against Freebuff Production
 ```
 
-`npm run serve` opens a static preview at http://localhost:3000. Choose **Open your agent**
-to see the sign-in options or **Start run** to try Grok cancellation with a training account. The first attempt is denied. Choose **Allow Cursor**, find the sample plan, review it, then confirm and see the run history.
+`npm run serve` opens a static preview at http://localhost:3000. Choose **Sign in with GitHub**
+from the home page to launch GitHub sign-in straight into `/agent` (already-signed-in visitors see **Open your agent**), or **Start run** to try Grok cancellation with a training account. The first attempt is denied. Choose **Allow Cursor**, find the sample plan, review it, then confirm and see the run history.
 Continue to Hatchwork. Select **Continue** at the fraud intercept, then **Approve** or **Decline** and open the receipt. The public receipt identifies its sample runner as **Training Mirror**. Sign-in and hosted runs require the deployed Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
 
 The homepage defaults to Training Mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
@@ -424,7 +417,7 @@ The billing workflow waits for user approval of a specific offer or cancellation
 ## Deploy
 
 ```sh
-# With the public OAuth client IDs supplied in the build environment:
+# With the public GitHub OAuth client ID supplied in the build environment:
 npm run build
 ```
 

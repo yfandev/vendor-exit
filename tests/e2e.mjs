@@ -177,21 +177,14 @@ await check("the sign-in redirect is correct", async () => {
   ok(cookies.some((c) => c.startsWith("ve_return=%2Fagent;")), "wrong return path");
 });
 
-await check("Google sign-in honors its configuration and returns to the agent", async () => {
+await check("auth stays GitHub-only and rejects /auth/google", async () => {
   const session = await get("/auth/session");
+  ok(session.status === 200, `status ${session.status}`);
   const { providers } = await session.json();
+  ok(providers?.github === true, "github provider should be enabled");
+  ok(!("google" in (providers || {})), "google provider must not be advertised");
   const res = await get("/auth/google?returnTo=/agent");
-  if (!providers?.google) {
-    ok(res.status === 503, `status ${res.status} for disabled Google sign-in`);
-    return;
-  }
-  ok(res.status === 303, `status ${res.status}`);
-  const to = new URL(String(res.headers.get("location")));
-  ok(to.origin === "https://accounts.google.com", `origin ${to.origin}`);
-  ok(to.searchParams.get("redirect_uri") === `${HOST}/auth/google/callback`, "wrong redirect_uri");
-  ok(Boolean(to.searchParams.get("state")), "no state");
-  const cookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-  ok(cookies.some((c) => c.startsWith("ve_return=%2Fagent;")), "wrong return path");
+  ok(res.status === 404, `status ${res.status} for removed Google route`);
 });
 
 await check("the callback refuses a code it did not start", async () => {
@@ -261,12 +254,12 @@ await check("the machine program is served", async () => {
   ok((await res.text()).includes("runAgent"), "not the agent program");
 });
 
-await check("sign-out only responds to POST and returns to the agent", async () => {
+await check("sign-out only responds to POST and returns to the home page", async () => {
   const res = await get("/auth/signout");
   ok([404, 405].includes(res.status), `status ${res.status}`);
   const signedOut = await get("/auth/signout", { method: "POST" });
   ok(signedOut.status === 303, `POST status ${signedOut.status}`);
-  ok(signedOut.headers.get("location") === `${HOST}/agent`, "wrong sign-out location");
+  ok(signedOut.headers.get("location") === `${HOST}/`, "wrong sign-out location");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
