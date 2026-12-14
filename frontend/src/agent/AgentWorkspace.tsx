@@ -5,18 +5,23 @@ import { RECORDED_RUNS } from "../data/recordedRuns";
 import { RecordedRunFallback } from "../primitives/RecordedRunFallback";
 import { StateTag } from "../primitives/StateTag";
 import { RunPanel, RunStatusTag } from "./RunPanel";
+import { RunCleanup } from "./RunCleanup";
 import { CursorBilling } from "./CursorBilling";
 import {
-  ApiError, decideRun, getRun, getWorkspace, keepStop, setCursorAllowed, startExit,
+  ApiError, decideRun, deleteOldRuns, getRun, getWorkspace, keepStop, setCursorAllowed, startExit,
   type Decision, type DecisionResult, type Run, type Workspace,
 } from "./api";
 
-type Action = { kind: "decision"; runId: string } | { kind: "start" | "stop" | "refresh" | "vendor" };
+type Action = { kind: "decision"; runId: string } | { kind: "start" | "stop" | "refresh" | "vendor" | "cleanup" };
 
 const PROGRESS_IDLE_MS = 5 * 60 * 1000;
 
 function needsDecisionUpdate(run: Run | undefined) {
   return run?.status === "waiting" || run?.status === "running";
+}
+
+function preferredRun(runs: Run[]) {
+  return (runs.find((run) => run.status === "running") ?? runs.find((run) => run.status === "waiting") ?? runs[0])?.id;
 }
 
 export function AgentWorkspace({
@@ -28,11 +33,7 @@ export function AgentWorkspace({
 }) {
   const [workspace, setWorkspace] = useState(initial);
   const [command, setCommand] = useState("End our contract with Hatchwork and pay what we owe.");
-  const [selectedId, setSelectedId] = useState(() => (
-    initial.runs.find((run) => run.status === "running") ??
-    initial.runs.find((run) => run.status === "waiting") ??
-    initial.runs[0]
-  )?.id);
+  const [selectedId, setSelectedId] = useState(() => preferredRun(initial.runs));
   const [results, setResults] = useState<Record<string, DecisionResult>>({});
   const [pending, setPending] = useState<Action | null>(null);
   const [error, setError] = useState("");
@@ -92,16 +93,18 @@ export function AgentWorkspace({
     };
   }, [observedRunId, onSessionExpired]);
 
-  async function submit(action: Action, work: () => Promise<void>) {
+  async function submit<T>(action: Action, work: () => Promise<T>) {
     if (mutation.current) return;
     mutation.current = true;
     setPending(action);
     setError("");
     try {
-      await work();
+      return await work();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onSessionExpired();
+      } else if (action.kind === "cleanup") {
+        throw err;
       } else {
         const unknownDecision = action.kind === "decision" &&
           (!(err instanceof ApiError) || err.status === 409 || err.status >= 500);
@@ -169,6 +172,26 @@ export function AgentWorkspace({
       setDecisionNeedsRefresh(false);
       setPausedRunId(undefined);
       setSelectedId((id) => saved.runs.some((run) => run.id === id) ? id : saved.runs[0]?.id);
+    });
+  }
+
+  function cleanup(before: string) {
+    return submit({ kind: "cleanup" }, async () => {
+      const saved = await deleteOldRuns(before);
+      const remaining = new Set(saved.runs.map((run) => run.id));
+      setWorkspace((current) => {
+        const previous = new Map(current.runs.map((run) => [run.id, run]));
+        return { ...current, runs: saved.runs.map((run) => {
+          const observed = previous.get(run.id);
+          if (observed && needsDecisionUpdate(run) && (!needsDecisionUpdate(observed)
+            || (observed.lastProgressAt ?? "") > (run.lastProgressAt ?? ""))) return observed;
+          return run;
+        }) };
+      });
+      setSelectedId((id) => id && remaining.has(id) ? id : preferredRun(saved.runs));
+      setResults((current) => Object.fromEntries(Object.entries(current).filter(([id]) => remaining.has(id))));
+      setDecisionNeedsRefresh(false);
+      return saved.deleted;
     });
   }
 
@@ -255,6 +278,7 @@ export function AgentWorkspace({
         <aside className="min-w-0 space-y-8 lg:border-l lg:border-hairline lg:pl-8" aria-label="Run history and safety stops">
           <section id="run-history" aria-labelledby="history-heading">
             <h2 className="font-serif text-2xl" id="history-heading">Run history</h2>
+            <RunCleanup busy={pending !== null} deleting={pending?.kind === "cleanup"} onDelete={cleanup} />
             {!runs.length ? (
               <p className="mt-3 border-t border-hairline pt-3 text-ink-3">No runs yet.</p>
             ) : (

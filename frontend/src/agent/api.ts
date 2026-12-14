@@ -81,6 +81,7 @@ export const getSession = (signal: AbortSignal) => request<Session>("/auth/sessi
 export const getWorkspace = (signal?: AbortSignal) => request<Workspace>("/api/agent", { signal });
 const runPath = (id: string) => `/api/runs/${encodeURIComponent(id)}`;
 export const getRun = (id: string, signal: AbortSignal) => request<{ run: Run }>(runPath(id), { signal });
+export const deleteOldRuns = (before: string) => post<{ deleted: number; runs: Run[] }>("/api/runs/cleanup", { before });
 export const startExit = (text: string) => post<{ run: Run }>("/api/exit", { text });
 export const decideRun = (id: string, decision: Decision) =>
   post<DecisionResult>(`${runPath(id)}/decision`, { decision }, true);

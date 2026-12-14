@@ -234,3 +234,8 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - Verified `npm test` (`139/139`), `npm --prefix frontend test` (`14/14` across 7 files), `npm run test:py` (`27/27` + `33/35` with 2 Harbor-dependent skips), `GITHUB_CLIENT_ID=Ov23liu31kow1SVuEMcX npm run build` (`tsc --noEmit && vite build`), and built bundle assertions (`public/worker.js` and `public/assets/*.js`).
 - Next: upload the freshly built `public/` + `manifest.json` (`GITHUB_CLIENT_ID=Ov23liu31kow1SVuEMcX npm run build`) to Freebuff Sites Production so `https://ve.freebuff.site` serves the updated GitHub-only flow.
 
+## Run history cleanup · 2026-12-13
+
+- Added **Delete old runs** under **Run history** on `/agent`. Select a local date and time, review the cutoff, and confirm to remove finished runs and their app history. The history refreshes in place and selects a remaining run if the current one was deleted.
+- The Worker scopes deletion to the signed-in account and uses each finished run’s decision time, falling back to its creation time for older records. Pending and running exits are protected. The endpoint returns refreshed history with the deletion count.
+- Verified the build, 141 Node tests, 14 React tests, and 25 HTTP checks against a disposable local Worker. At 1365×900 and 390×844, checked review cancellation, deletion persistence, and selection fallback. Also injected a failed deletion request and verified retry. Production data was untouched.

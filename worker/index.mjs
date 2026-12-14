@@ -73,6 +73,8 @@ const json = (body, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "private, no-store" },
   });
 
+const recentRuns = (db, sub) => db.prepare("SELECT * FROM runs WHERE sub = ? ORDER BY created_at DESC LIMIT 20").bind(sub);
+
 const text = (body, status) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
@@ -337,6 +339,24 @@ async function route(request, env, context) {
     return json({ enabled, owner });
   }
 
+  if (p === "/api/runs/cleanup") {
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+    const body = await request.json().catch(() => null);
+    const before = body?.before;
+    const time = typeof before === "string" ? Date.parse(before) : NaN;
+    if (!Number.isFinite(time) || time > Date.now() || new Date(time).toISOString() !== before
+      || Object.keys(body).length !== 1) {
+      return json({ error: "Choose a valid cutoff in the past." }, 400);
+    }
+
+    const [removed, remaining] = await env.DB.batch([
+      env.DB.prepare("DELETE FROM runs WHERE sub = ? AND status IN ('done', 'declined', 'stopped') "
+        + "AND julianday(COALESCE(decided_at, created_at)) < julianday(?)").bind(user.sub, before),
+      recentRuns(env.DB, user.sub),
+    ]);
+    return json({ deleted: removed.meta.changes, runs: (remaining.results || []).map(readRun) });
+  }
+
   const runDetail = p.match(/^\/api\/runs\/([0-9a-f-]{36})(?:\/browser\/(pay|cancel|dispute)\/(frame|replay))?$/);
   if (runDetail && request.method === "GET") {
     const [, id, step, media] = runDetail;
@@ -365,9 +385,7 @@ async function route(request, env, context) {
 
   if (p === "/api/agent" && request.method === "GET") {
     const agent = readAgent(row);
-    const runs = await env.DB.prepare("SELECT * FROM runs WHERE sub = ? ORDER BY created_at DESC LIMIT 20")
-      .bind(user.sub)
-      .all();
+    const runs = await recentRuns(env.DB, user.sub).all();
     return json({
       user: { name: user.name, login: user.login },
       agent,
