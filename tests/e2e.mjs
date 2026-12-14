@@ -105,6 +105,17 @@ await check("the API answers 401 without a session", async () => {
   ok(String(res.headers.get("cache-control") || "").includes("no-store"), "not private");
 });
 
+await check("only a signed-in owner can read or change the Cursor allowlist", async () => {
+  const path = "/api/vendors/cursor";
+  ok((await get(path)).status === 401, "anonymous read was not refused");
+  const update = await get(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: HOST },
+    body: JSON.stringify({ enabled: true }),
+  });
+  ok(update.status === 401, "anonymous update was not refused");
+});
+
 await check("a write from another origin is refused", async () => {
   const res = await get("/api/exit", {
     method: "POST",
@@ -142,6 +153,7 @@ await check("the sign-in redirect is correct", async () => {
   ok(to.origin === "https://github.com", `origin ${to.origin}`);
   ok(to.pathname === "/login/oauth/authorize", `path ${to.pathname}`);
   ok(Boolean(to.searchParams.get("client_id")), "no client_id");
+  ok(to.searchParams.get("prompt") === "select_account", "GitHub account picker is missing");
   ok(to.searchParams.get("redirect_uri") === `${HOST}/auth/github/callback`, "wrong redirect_uri");
   ok(!to.searchParams.get("scope"), `scope must be empty, got ${to.searchParams.get("scope")}`);
   ok(Boolean(to.searchParams.get("state")), "no state");

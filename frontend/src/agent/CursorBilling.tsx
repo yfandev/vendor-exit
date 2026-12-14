@@ -85,7 +85,7 @@ export function CursorBilling() {
   const [review, setReview] = useState<Review | null>(null);
   const [notice, setNotice] = useState<Notice>(() => ({
     message: companionAvailable ? "Enter the email for the Cursor account you want to review."
-      : setupAvailable ? "Install the companion in desktop Chrome or open Cursor Billing directly."
+      : setupAvailable ? "Automatic billing actions require the desktop Chrome companion."
         : "Use Cursor Billing to review your subscription.",
   }));
   const [showSetup, setShowSetup] = useState(false);
@@ -162,7 +162,12 @@ export function CursorBilling() {
       setNotice(result.status === "submitted"
         ? { message: "Decision submitted. Check the billing result to verify the change." }
         : { message: replyMessage(result, unverified), tone: "error" });
-      nextFocus.current = "cursor-check";
+      if (result.status === "blocked") {
+        setLocked(false);
+        nextFocus.current = "cursor-review";
+      } else {
+        nextFocus.current = "cursor-check";
+      }
     }, true);
   }
 
@@ -197,11 +202,13 @@ export function CursorBilling() {
   }
 
   return (
-    <section className="mt-6 border border-rule bg-sheet p-4 text-ink sm:p-6" aria-labelledby="cursor-heading">
+    <section className="mb-6 border border-rule bg-sheet p-4 text-ink sm:p-6" aria-labelledby="cursor-heading">
       <h2 id="cursor-heading" className="font-serif text-2xl">Cursor Pro Plus renewal</h2>
       <p className="mt-1 text-sm text-ink-2">Review cancellation and any discount Cursor offers before deciding what to do.</p>
+      <a className="cursor-fallback mt-1 inline-flex min-h-11 items-center text-sm underline underline-offset-4" href="https://cursor.com/dashboard/billing" target="_blank" rel="noopener noreferrer">Go to Cursor Billing directly</a>
       <details id="cursor-setup" hidden={!setupAvailable} className="mt-3" open={showSetup || undefined}>
         <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Set up the desktop Chrome companion</summary>
+        <p className="mb-2 text-sm text-ink-2">The companion checks your allowlist on Vendor Exit and reads the linked Stripe billing tab. Your Cursor sign-in stays in your browser.</p>
         <ol className="ml-5 list-decimal space-y-1 text-sm text-ink-2">
           <li><a className="font-semibold underline underline-offset-4" href="/agent/vendor-exit-cursor.zip" download>Download the Cursor companion</a> and unzip it.</li>
           <li>Open <code className="break-all">chrome://extensions</code> in desktop Chrome and turn on Developer mode.</li>
@@ -248,7 +255,6 @@ export function CursorBilling() {
         <button id="cursor-check" type="button" className="agent-button mt-3" disabled={busy} onClick={checkResult}>Check billing result</button>
       </div>
       <p id="cursor-status" role="status" data-tone={notice.tone} className="mt-3 wrap-anywhere text-sm data-[tone=error]:text-blocked data-[tone=verified]:text-verified">{notice.message}</p>
-      <a className="cursor-fallback mt-1 inline-flex min-h-11 items-center text-sm underline underline-offset-4" href="https://cursor.com/dashboard/billing" target="_blank" rel="noopener noreferrer">Go to Cursor Billing directly</a>
     </section>
   );
 }

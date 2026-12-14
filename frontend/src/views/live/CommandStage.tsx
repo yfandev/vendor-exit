@@ -89,9 +89,9 @@ export function CommandStage() {
 
     return (
       <div className="h-full flex items-center justify-center py-4 lg:py-0">
-        <section aria-labelledby="sign-in-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
+        <section aria-labelledby="agent-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
           <div className="space-y-3">
-            <h1 id="sign-in-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
+            <h1 id="agent-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
               Your own exit agent
             </h1>
             <p className="text-[1rem] sm:text-[1.125rem] text-ink-2">
@@ -101,7 +101,7 @@ export function CommandStage() {
               href="/agent"
               className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
             >
-              Sign in to your agent
+              Open your agent
             </a>
           </div>
 

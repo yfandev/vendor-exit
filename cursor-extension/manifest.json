@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Vendor Exit Cursor companion",
   "description": "Review and confirm Cursor subscription changes from Vendor Exit.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "102",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvLaI3npnWPchfaG1H23fIodnIWqlBkbZRkNdZF9UWsHXUZjgOQdqT7Hza4/G+MkRf+UlLh+CfmrtUsI2FipNBjYvaPYCMvhjfs0+UZ/FLeZWpGLy4JSoYs8v0Lj7EZflM1C+wINj95zMbO+jRrGvoYYIUhZEb87+wPP2PvpWzCe5OFJfFAKU6LmYCrmpx0aaR4g6hNUPp+OzoWgUWqQvNCXTgRUu2Lczebc2+wNC0GYnpHI4VWd2GN5+8A+7XXqBHVGl+xiD0PD3kKakrtLugtCXIk3C3GB5aw9wqotRikZaQJyNbPR7a1u1dPRvR3kFn9SxmCPIDf1yfSnkH1wKQQIDAQAB",
   "permissions": [
@@ -10,7 +10,8 @@
     "storage"
   ],
   "host_permissions": [
-    "https://billing.stripe.com/*"
+    "https://billing.stripe.com/*",
+    "https://ve.freebuff.site/*"
   ],
   "externally_connectable": {
     "matches": [

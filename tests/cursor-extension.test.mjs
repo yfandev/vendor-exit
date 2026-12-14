@@ -49,6 +49,8 @@ function fixture() {
   const snapshots = new Map();
   let nextTab = 10;
   let mutate = async () => ({ status: "submitted" });
+  let access = { enabled: true, owner: "github:42" };
+  let onInspect = () => {};
 
   const chromeApi = {
     storage: { session: storageArea(), local: storageArea() },
@@ -71,12 +73,19 @@ function fixture() {
       },
     },
     scripting: {
-      async executeScript({ target, args }) {
+      async executeScript({ target, args, world }) {
+        if (world === "ISOLATED") {
+          assert.deepEqual(target.frameIds, [0]);
+          assert.deepEqual(args, ["https://ve.freebuff.site", "/agent"]);
+          if (access instanceof Error) throw access;
+          return [{ result: structuredClone(access) }];
+        }
         const tab = tabs.get(target.tabId);
         assert.ok(tab?.url.startsWith("https://billing.stripe.com/"));
         const [account, action = "inspect", approvedFingerprint] = args;
         assert.equal(account, ACCOUNT);
         calls.push({ id: tab.id, action, approvedFingerprint });
+        if (action === "inspect") onInspect();
         const result = ["redeem", "cancel"].includes(action)
           ? await mutate(tab.id, action, approvedFingerprint)
           : snapshots.get(tab.id);
@@ -132,6 +141,8 @@ function fixture() {
     calls,
     mutations,
     onMutation(handler) { mutate = handler; },
+    onInspect(handler) { onInspect = handler; },
+    setAccess(value) { access = value; },
   };
 }
 
@@ -150,6 +161,50 @@ test("only the top-level production agent page can open a billing flow", async (
 
   await f.open();
   assert.equal(f.tabs.size, 1);
+});
+
+test("a missing or disabled vendor permission never opens a billing tab", async () => {
+  const f = fixture();
+  for (const access of [
+    { enabled: false, owner: "github:42" },
+    { enabled: true, owner: "" },
+    { enabled: "true", owner: "github:42" },
+    new Error("Vendor Exit not reachable"),
+  ]) {
+    f.setAccess(access);
+    const opened = await f.send("open", { account: ACCOUNT });
+    assert.equal(opened.status, "blocked");
+    assert.equal(f.tabs.size, 0);
+  }
+});
+
+test("revocation during a fresh Stripe review blocks the click and leaves no attempt", async () => {
+  const f = fixture();
+  const { response } = await f.reviewLinked();
+  f.onInspect(() => f.setAccess({ enabled: false, owner: "github:42" }));
+
+  const outcome = await f.send("apply", { reviewId: response.reviewId, decision: "cancel" });
+  assert.equal(outcome.status, "blocked");
+  assert.match(outcome.message, /allowlist/i);
+  assert.equal(f.mutations().length, 0);
+  const { "cursor:1": job } = await f.chromeApi.storage.session.get("cursor:1");
+  assert.equal(job.attempt, undefined);
+
+  const callCount = f.calls.length;
+  assert.equal((await f.send("review")).status, "blocked");
+  assert.equal(f.calls.length, callCount);
+});
+
+test("a different signed-in owner cannot use the previous owner's billing tab or readback", async () => {
+  const f = fixture();
+  const { response } = await f.reviewLinked();
+  f.setAccess({ enabled: true, owner: "github:314" });
+
+  const callCount = f.calls.length;
+  assert.equal((await f.send("review")).status, "blocked");
+  assert.equal((await f.send("status")).status, "blocked");
+  assert.equal((await f.send("apply", { reviewId: response.reviewId, decision: "cancel" })).status, "blocked");
+  assert.equal(f.calls.length, callCount);
 });
 
 test("the agent reviews only a Stripe tab reached from its own Cursor billing tab", async () => {

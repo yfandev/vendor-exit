@@ -31,6 +31,9 @@ export function TopBar() {
     state.phase === "awaiting_approval" ||
     state.phase === "resuming";
 
+  const hasAgentLinkInStage = tab === "live" && state.phase === "idle" &&
+    (state.source === "mirror" || !availability[state.source].available);
+
   const still = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("still") === "1";
 
   return (
@@ -159,12 +162,14 @@ export function TopBar() {
           />
         </span>
 
-        <a
-          href="/agent"
-          className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[2px] bg-ink px-3.5 text-[0.9375rem] font-semibold text-white hover:bg-ink-2"
-        >
-          Sign in
-        </a>
+        {!hasAgentLinkInStage && (
+          <a
+            href="/agent"
+            className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[2px] bg-ink px-3.5 text-[0.9375rem] font-semibold text-white hover:bg-ink-2"
+          >
+            Your agent
+          </a>
+        )}
 
         {/* Freeze seal linking to View C */}
         <button

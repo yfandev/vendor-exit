@@ -27,6 +27,26 @@ function appSender(sender) {
   return ["/agent", "/agent.html"].includes(new URL(sender.url).pathname);
 }
 
+async function readVendorAccess(origin, path) {
+  if (location.origin !== origin || location.pathname !== path) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(origin + "/api/vendors/cursor", {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const { enabled, owner } = await response.json();
+    return { enabled, owner };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function claimKey(job) {
   const key = JSON.stringify([job.account, job.review.subscription, job.review.effectiveDate]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
@@ -46,6 +66,22 @@ function reviewResult(review) {
 export function createCursorCompanion(api) {
   const requests = new Set();
   const writes = new Set();
+
+  async function accessFor(sender) {
+    try {
+      const [frame] = await api.scripting.executeScript({
+        target: { tabId: sender.tab.id, frameIds: [0] },
+        world: "ISOLATED",
+        func: readVendorAccess,
+        args: [APP_ORIGIN, new URL(sender.url).pathname],
+      });
+      const access = frame?.result;
+      return typeof access?.enabled === "boolean" && typeof access.owner === "string" && access.owner.trim()
+        ? access : null;
+    } catch {
+      return null;
+    }
+  }
 
   async function portal(tabId, account, action = "inspect", fingerprint = null) {
     try {
@@ -67,7 +103,7 @@ export function createCursorCompanion(api) {
     return matches.length === 1 ? matches[0] : null;
   }
 
-  async function apply(key, job, request) {
+  async function apply(key, job, request, sender) {
     if (job.attempt) return unknown();
     const { review } = job;
     if (!review || request.reviewId !== review.id || Date.now() > review.expiresAt
@@ -89,6 +125,11 @@ export function createCursorCompanion(api) {
     try {
       const previous = (await api.storage.local.get(claim))[claim];
       if (previous && (previous.result !== "retained" || request.decision !== "cancel")) return unknown();
+
+      const access = await accessFor(sender);
+      if (!access?.enabled || access.owner !== job.owner) {
+        return blocked("Cursor access changed. Check your vendor allowlist and sign-in before trying again.");
+      }
 
       // A browser disconnect after a click leaves this claim intact. A later
       // cancellation is allowed only after a prior discount was verified.
@@ -136,6 +177,11 @@ export function createCursorCompanion(api) {
     if (requests.has(key)) return blocked("A Cursor billing check is in progress.");
     requests.add(key);
     try {
+      const access = await accessFor(sender);
+      if (!access) return blocked("Cursor access could not be verified. Check that you are signed in to Vendor Exit.");
+      if (!access.enabled && request.action !== "status") {
+        return blocked("Allow Cursor in your vendor allowlist before using it.");
+      }
       const job = (await api.storage.session.get(key))[key];
       if (request.action === "open") {
         if (job?.attempt && !job.receipt) return unknown();
@@ -147,12 +193,14 @@ export function createCursorCompanion(api) {
           url: CURSOR_BILLING, windowId: sender.tab.windowId, openerTabId: sender.tab.id,
         });
         await api.storage.session.set({
-          [key]: { account, openedTabId: opened.id, windowId: sender.tab.windowId },
+          [key]: { account, owner: access.owner, openedTabId: opened.id, windowId: sender.tab.windowId },
         });
         return { status: "opened" };
       }
-      if (!job || job.windowId !== sender.tab.windowId) return blocked("Open Cursor Billing from this page first.");
-      if (request.action === "apply") return await apply(key, job, request);
+      if (!job || job.owner !== access.owner || job.windowId !== sender.tab.windowId) {
+        return blocked("Open Cursor Billing from this signed-in agent page first.");
+      }
+      if (request.action === "apply") return await apply(key, job, request, sender);
       if (request.action === "status") return await status(key, job);
       if (request.action !== "review") return blocked("Unknown Cursor billing action.");
       if (job.attempt) return job.receipt ?? unknown();
