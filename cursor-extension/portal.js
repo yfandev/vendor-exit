@@ -27,6 +27,9 @@ export function stripePortal(account, action = "inspect", approvedFingerprint = 
       .map((email) => email.toLowerCase()),
   );
   const expected = String(account ?? "").trim().toLowerCase();
+  if (accounts.size === 0) {
+    return blocked("Widen the desktop Stripe tab until the billing account is visible, then try again.");
+  }
   if (accounts.size !== 1 || !accounts.has(expected)) {
     return blocked("Confirm the intended billing account inside the Stripe portal.");
   }
@@ -42,7 +45,7 @@ export function stripePortal(account, action = "inspect", approvedFingerprint = 
   } catch {
     return blocked("Could not verify Cursor as the merchant in this portal.");
   }
-  if (!["https://cursor.com", "https://www.cursor.com"].includes(merchant.origin)
+  if (!["https://cursor.com", "https://www.cursor.com", "https://cursor.sh"].includes(merchant.origin)
     || merchant.username || merchant.password) {
     return blocked("Could not verify Cursor as the merchant in this portal.");
   }
@@ -69,7 +72,9 @@ export function stripePortal(account, action = "inspect", approvedFingerprint = 
     const label = ariaLabel(button);
     if (label) return label;
     const [first, extra, ...rest] = linesOf(button.innerText);
-    if (!rest.length && (!extra || ["Loading…", "Loading..."].includes(extra))) return first;
+    const hiddenProgress = extra === "Confirming..." && [...button.querySelectorAll('[aria-hidden="true"]')]
+      .some((node) => clean(node.innerText) === extra);
+    if (!rest.length && (!extra || ["Loading…", "Loading..."].includes(extra) || hiddenProgress)) return first;
     return null;
   };
   const buttons = (name) => [...main.querySelectorAll('button, [role="button"]')]
