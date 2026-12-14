@@ -16,10 +16,13 @@ const types = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
   ".md": "text/plain; charset=utf-8",
 };
 
@@ -82,9 +85,42 @@ createServer(async (req, res) => {
       return;
     }
     const body = await readFile(asset);
+    const contentType = types[extname(file).toLowerCase()] || "application/octet-stream";
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (!match || (!match[1] && !match[2])) {
+        res.writeHead(416, { "content-range": `bytes */${body.byteLength}` });
+        res.end();
+        return;
+      }
+      let start = match[1] ? Number(match[1]) : Math.max(0, body.byteLength - Number(match[2]));
+      let end = match[1] && match[2] ? Number(match[2]) : body.byteLength - 1;
+      if (!match[1]) {
+        start = Math.max(0, body.byteLength - Number(match[2]));
+        end = body.byteLength - 1;
+      }
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= body.byteLength) {
+        res.writeHead(416, { "content-range": `bytes */${body.byteLength}` });
+        res.end();
+        return;
+      }
+      end = Math.min(end, body.byteLength - 1);
+      const chunk = body.subarray(start, end + 1);
+      res.writeHead(206, {
+        "content-type": contentType,
+        "content-length": String(chunk.byteLength),
+        "content-range": `bytes ${start}-${end}/${body.byteLength}`,
+        "accept-ranges": "bytes",
+        "x-content-type-options": "nosniff",
+      });
+      res.end(method === "HEAD" ? undefined : chunk);
+      return;
+    }
     res.writeHead(200, {
-      "content-type": types[extname(file).toLowerCase()] || "application/octet-stream",
+      "content-type": contentType,
       "content-length": String(body.byteLength),
+      "accept-ranges": "bytes",
       "x-content-type-options": "nosniff",
     });
     res.end(method === "HEAD" ? undefined : body);

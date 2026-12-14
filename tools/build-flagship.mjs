@@ -43,6 +43,10 @@ const expected = [
   "agent.html",
   "live.html",
   "agent/vendor-exit-cursor.zip",
+  "replays/hatchwork-cancel-notte.mp4",
+  "replays/hatchwork-cancel-poster.jpg",
+  "replays/grok-cancel-notte.mp4",
+  "replays/grok-cancel-poster.jpg",
   "engine/api.js",
 ];
 

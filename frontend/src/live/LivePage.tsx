@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ALL_RECORDED_RUNS } from "../data/recordedRuns";
+import { RecordedRunFallback } from "../primitives/RecordedRunFallback";
 
 type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
 type Step = {
@@ -112,7 +114,16 @@ export function LivePage() {
   const [demo, setDemo] = useState<Demo | null>(null);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
   const watching = useRef("");
+  const backupRef = useRef<HTMLDivElement>(null);
+
+  const openBackup = () => {
+    setShowBackup(true);
+    window.requestAnimationFrame(() => {
+      backupRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
 
   const watch = useCallback((id: string) => {
     watching.current = id;
@@ -187,7 +198,14 @@ export function LivePage() {
         </button>
       </header>
 
-      {error && <p role="alert" className="text-[0.9375rem] text-blocked break-words">{error}</p>}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-blocked-line bg-blocked-wash p-3 text-[0.9375rem] text-blocked">
+          <p className="min-w-0 break-words">{error}</p>
+          <button type="button" className="agent-button text-sm shrink-0" onClick={openBackup}>
+            Play recorded Notte run
+          </button>
+        </div>
+      )}
 
       {!demo && (
         <p className="text-ink-3">
@@ -219,9 +237,14 @@ export function LivePage() {
             </p>
           )}
           {demo.status === "failed" && (
-            <p role="status" className="rounded-sm border border-blocked-line bg-blocked-wash p-4 text-blocked">
-              <strong>Not verified.</strong> The run stopped at the step marked Stopped. Nothing after it ran.
-            </p>
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-blocked-line bg-blocked-wash p-4 text-blocked">
+              <p className="min-w-0">
+                <strong>Not verified.</strong> The run stopped at the step marked Stopped. Nothing after it ran.
+              </p>
+              <button type="button" className="agent-button text-sm shrink-0" onClick={openBackup}>
+                Play recorded Notte run
+              </button>
+            </div>
           )}
 
           {demo.trace && (
@@ -267,6 +290,19 @@ export function LivePage() {
           </div>
         </>
       )}
+
+      <div ref={backupRef}>
+        <RecordedRunFallback
+          runs={ALL_RECORDED_RUNS}
+          initialRunId="hatchwork"
+          heading="Recorded Notte backup"
+          description="Real Notte browser recordings saved as backup if live execution is unavailable on stage."
+          buttonLabel="Watch recorded Notte cancellation"
+          hideButtonLabel="Hide recording"
+          open={showBackup}
+          onOpenChange={setShowBackup}
+        />
+      </div>
     </main>
   );
 }

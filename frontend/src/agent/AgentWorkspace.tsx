@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { formatPacificDateTime } from "../lib/format";
+import { RECORDED_RUNS } from "../data/recordedRuns";
+import { RecordedRunFallback } from "../primitives/RecordedRunFallback";
 import { StateTag } from "../primitives/StateTag";
 import { RunPanel, RunStatusTag } from "./RunPanel";
 import { CursorBilling } from "./CursorBilling";
@@ -228,6 +230,14 @@ export function AgentWorkspace({
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
+            <RecordedRunFallback
+              runs={[RECORDED_RUNS.hatchwork]}
+              heading="Recorded Notte cancellation"
+              description="Backup Notte recording of cancelling the live Hatchwork retainer portal."
+              buttonLabel="Watch recorded Notte cancellation"
+              hideButtonLabel="Hide recording"
+              compact
+            />
           </section>
 
           <RunPanel

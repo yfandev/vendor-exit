@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { RECORDED_RUNS } from "../data/recordedRuns";
+import { RecordedRunFallback } from "../primitives/RecordedRunFallback";
 
 type Decision = "cancel" | "redeem";
 type Request =
@@ -255,6 +257,14 @@ export function CursorBilling() {
         <button id="cursor-check" type="button" className="agent-button mt-3" disabled={busy} onClick={checkResult}>Check billing result</button>
       </div>
       <p id="cursor-status" role="status" data-tone={notice.tone} className="mt-3 wrap-anywhere text-sm data-[tone=error]:text-blocked data-[tone=verified]:text-verified">{notice.message}</p>
+      <RecordedRunFallback
+        runs={[RECORDED_RUNS.grok]}
+        heading="Recorded Notte walkthrough"
+        description="Backup Notte recording of the Cursor (Grok) allowlist block, opt-in, and Training Mirror cancellation."
+        buttonLabel="Watch recorded Notte walkthrough"
+        hideButtonLabel="Hide recording"
+        compact
+      />
     </section>
   );
 }

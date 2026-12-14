@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatMoney } from "../../lib/format";
 import { useApp } from "../../state/context";
 
+import { ALL_RECORDED_RUNS } from "../../data/recordedRuns";
+import { RecordedRunFallback } from "../../primitives/RecordedRunFallback";
 import { GrokDemo } from "./GrokDemo";
 
 export function CommandStage() {
@@ -59,8 +61,8 @@ export function CommandStage() {
 
   if (isDemo) {
     return (
-      <div className="h-full flex items-center justify-center py-4 lg:py-0">
-        <section aria-labelledby="agent-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
+      <div className="h-full overflow-y-auto flex justify-center py-4 lg:py-6">
+        <section aria-labelledby="agent-heading" className="my-auto w-full max-w-[46rem] space-y-6 sm:space-y-8">
           <div className="space-y-3">
             <h1 id="agent-heading" className="lang text-[2rem] sm:text-[3rem] leading-tight font-medium text-ink">
               Your own exit agent
@@ -88,6 +90,15 @@ export function CommandStage() {
           </div>
 
           <GrokDemo onContinue={() => void submit()} submitting={submitting} error={error} />
+
+          <RecordedRunFallback
+            runs={ALL_RECORDED_RUNS}
+            initialRunId="hatchwork"
+            heading="Recorded Notte runs"
+            description="Watch saved Notte cloud browser recordings of the live Hatchwork portal cancellation or the Grok-to-Hatchwork walkthrough."
+            buttonLabel="Watch recorded Notte run"
+            hideButtonLabel="Hide recording"
+          />
         </section>
       </div>
     );

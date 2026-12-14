@@ -218,3 +218,11 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - The combined build and all 121 Node tests passed. The production package URL still returned 404. Production deployment and a recorded live cancellation through Vendor Exit remain pending.
 
 - Ported the v0.2.2 confirmation fix onto the merged main release without changing the Worker or app screens. The combined build passed 137 Node, 13 frontend, and 23 HTTP checks. Python guards and adapters passed 60 tests with two Harbor-dependent skips. All 53 Python eval tests passed. A real Chromium extension verified the legacy Cursor link, a single approval on the Stripe-shaped confirmation control, and readback after reopening details. Retention and revocation passed in separate disposable fixtures. The package has the existing extension identity and permissions.
+
+## Recorded Notte backup videos in live demos · 2026-12-13
+
+- Added `tools/record-hatchwork-notte.mjs` and recorded a real Notte cloud browser session (`b981c00e-d2f4-436d-b3c7-31fb039d8f0d`, `2026-12-14T00:48:03Z`) cancelling the live deployed `https://ve.freebuff.site/hatchwork/account/retainer` test portal with confirmation `BL-1XEEY4` (`19.79s`, `1152x720` H.264 MP4, `17,319` bytes).
+- Included the verified Notte cloud recording (`c7eedfdb-65e0-4c66-b2e5-281ce0b5a8dd`, `2026-12-14T00:34:54Z`) of the Grok-to-Hatchwork Training Mirror walkthrough (`44.25s`, `1092x720` H.264 MP4, `601,670` bytes), plus JPEG poster frames and `#t=` start anchors so players open on painted UI frames without modifying the raw Notte MP4s.
+- Wired collapsed-by-default `<RecordedRunFallback>` proof video players (plus inline error/failed-run fallback buttons on `/live`) into `/`, `/live`, and `/agent`, added `.mp4`/`.jpg` MIME and HTTP `206` Range support to `tools/serve.mjs`, and added replay checks to `tools/build-flagship.mjs`, `tests/e2e.mjs`, and `frontend/tests/recordedRuns.test.ts`.
+- Verified `npm run build` (`tsc --noEmit && vite build`), `npm test` (`137/137`), `npm --prefix frontend test` (`14/14` across 7 files), `npm run test:py` (`27/27` + `33/35` with 2 Harbor-dependent skips), HTTP `200`/`206` Range/`ftyp` checks, and headless Chromium playback + layout checks at `1365x900` and `390x844` on `/` and `/live` with zero console errors or overflow.
+

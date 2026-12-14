@@ -91,6 +91,16 @@ await check("the old demo page is not a public file", async () => {
   ok(res.status === 404, `status ${res.status}`);
 });
 
+for (const path of ["/replays/hatchwork-cancel-notte.mp4", "/replays/grok-cancel-notte.mp4"]) {
+  await check(`${path} serves a valid MP4 replay`, async () => {
+    const res = await get(path);
+    ok(res.status === 200, `status ${res.status}`);
+    ok(String(res.headers.get("content-type") || "").includes("video/mp4"), `wrong type ${res.headers.get("content-type")}`);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    ok(bytes.length > 8 && bytes.subarray(4, 8).toString("ascii") === "ftyp", "missing MP4 ftyp header");
+  });
+}
+
 await check("/admin sends a stranger to sign in, then to GitHub", async () => {
   const res = await get("/admin");
   ok(res.status === 303, `status ${res.status}`);
