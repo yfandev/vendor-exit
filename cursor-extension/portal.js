@@ -151,6 +151,36 @@ export function stripePortal(account, action = "inspect", approvedFingerprint = 
   if (action === "redeem" || action === "cancel") {
     return blocked("Open Cursor’s cancellation review before confirming.");
   }
+  if (lines.includes("Plan canceled")) {
+    return pending("Reopen the subscription details to verify the cancellation.");
+  }
+  const ends = lines.filter((line) => line.startsWith("Ends "));
+  const reactivateLinks = [...main.querySelectorAll("a[href]")]
+    .filter((link) => visible(link) && buttonLabel(link) === "Reactivate plan");
+  if (ends.length || reactivateLinks.length || lines.includes("No charges scheduled")) {
+    const details = "/p/session/subscriptions/" + subscription;
+    const endDate = ends.length === 1 ? isoDate(ends[0].slice("Ends ".length)) : null;
+    const conflictingState = lines.some((line) =>
+      line === "Cancel plan" || line.startsWith("Your plan will end on ")
+      || /^(?:Renews |\$\d+\.\d{2} due )/.test(line));
+    const unverified = "The scheduled cancellation could not be verified in the plan details.";
+    if (![details, details + "/"].includes(page.pathname) || !lines.includes(plan)
+      || !lines.includes("No charges scheduled") || !endDate || conflictingState
+      || reactivateLinks.length !== 1 || !enabled(reactivateLinks[0]) || buttons("Reactivate plan").length) {
+      return pending(unverified);
+    }
+    try {
+      const reactivate = new URL(reactivateLinks[0].href, page.origin);
+      if (reactivate.origin !== page.origin || reactivate.username || reactivate.password
+        || reactivate.pathname !== details + "/reactivate") {
+        return pending(unverified);
+      }
+    } catch {
+      return pending(unverified);
+    }
+    // The caller still has to match this subscription and date to the approval.
+    return { status: "cancelled", subscription, plan, effectiveDate: endDate, offer: null };
+  }
   if (lines.includes(plan) && lines.includes("Cancellation scheduled")) {
     const renewButtons = [...buttons("Renew plan"), ...buttons("Resume plan")];
     const dates = lines.flatMap((line) => {

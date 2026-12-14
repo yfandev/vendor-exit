@@ -31,7 +31,7 @@ export function formatBenchResult(
       ? "official Harbor run"
       : summary.source === "fixture"
         ? "SAMPLE FIXTURE DATA, not an official score"
-        : "LOCAL MIRROR, not an official score";
+        : "TRAINING MIRROR, not an official score";
 
   const learning = summary.groups.find((g) => g.id === "learning");
   const checking = summary.groups.find((g) => g.id === "checking");

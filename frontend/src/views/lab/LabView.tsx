@@ -26,7 +26,7 @@ export function LabView() {
       id: 2 as const,
       name: "Scores",
       summary: checking?.totals.before && checking?.totals.after
-        ? `Trusted on chores it never learned from: ${checking.totals.before.trusted}/${checking.totals.before.runs} → ${checking.totals.after.trusted}/${checking.totals.after.runs} (${benchData?.source === "official_harbor" ? "official Harbor" : "local mirror"})`
+        ? `Trusted on chores it never learned from: ${checking.totals.before.trusted}/${checking.totals.before.runs} → ${checking.totals.after.trusted}/${checking.totals.after.runs} (${benchData?.source === "official_harbor" ? "official Harbor" : "Training Mirror"})`
         : "No runs recorded yet.",
       content: <ScoresAct />,
     },
