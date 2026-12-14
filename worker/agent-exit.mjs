@@ -1,6 +1,9 @@
 import { cancelInBrowser, disputeInBrowser, payInBrowser, runOnMachine } from "./stack.mjs";
 import { openSandbox, releasePortal, takePortal } from "./vendor.mjs";
 
+// Three Notte steps of up to 15 minutes each, plus the machine.
+const PORTAL_HOLD_MS = 50 * 60 * 1000;
+
 export function readRun(row) {
   const events = JSON.parse(row.events);
   return {
@@ -65,25 +68,28 @@ export async function executeApprovedExit(env, run, events, stopIds, origin) {
     return result;
   }
 
+  // The portal shows the newest test subscription, so this exit holds the
+  // portal from the payment to the end. Nothing is paid while another run has it.
+  if (!(await takePortal(env.DB, run.id, PORTAL_HOLD_MS))) {
+    return await stop("Pay Hatchwork in the browser",
+      "Another run is using the Hatchwork portal right now. Nothing was paid or cancelled. Try again in a minute.");
+  }
+  try {
+    return await steps();
+  } finally {
+    await releasePortal(env.DB, run.id).catch(() => {});
+  }
+
+  async function steps() {
   try {
     const payment = await browserStep("pay", (onSession) => payInBrowser(env, run.amount, fetch, onSession),
       `Pay ${run.amount.toFixed(2)} to Hatchwork in a real browser`);
     if (!payment.ok) return await stop("Pay Hatchwork in the browser", payment.refused);
 
-    // The retainer page shows the newest test subscription. Under the portal
-    // lock, open a fresh one and cancel it, so no other run's page is touched.
-    if (!(await takePortal(env.DB, run.id, 5 * 60 * 1000))) {
-      return await stop("Cancel the Hatchwork retainer in the browser",
-        "Another run is using the Hatchwork portal right now. Nothing was cancelled. Try again in a minute.");
-    }
-    let cancellation;
-    try {
-      await openSandbox(env.DB);
-      cancellation = await browserStep("cancel", (onSession) => cancelInBrowser(env, fetch, onSession),
-        "Cancel the retainer and read the page");
-    } finally {
-      await releasePortal(env.DB, run.id);
-    }
+    // A fresh subscription, so this run cancels an active one.
+    await openSandbox(env.DB);
+    const cancellation = await browserStep("cancel", (onSession) => cancelInBrowser(env, fetch, onSession),
+      "Cancel the retainer and read the page");
     if (!cancellation.ok) return await stop("Cancel the Hatchwork retainer in the browser", cancellation.refused);
 
     const dispute = await browserStep("dispute",
@@ -115,5 +121,6 @@ export async function executeApprovedExit(env, run, events, stopIds, origin) {
     const lastBrowser = events.findLast((event) => event.kind === "browser");
     if (lastBrowser) lastBrowser.status = "closed";
     return stop("Finish the exit", "The run was interrupted. Review the recorded steps before trying again.");
+  }
   }
 }

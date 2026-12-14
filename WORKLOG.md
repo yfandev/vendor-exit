@@ -144,3 +144,24 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - Checks: `npm test` 63/63, `npm run build` OK, and the browser run of `/live` at
   1365×900 and 390×844 shows Verified plus a TraceRoot trace ID.
 - Production still needs `TRACEROOT_API_KEY` added in Sites secrets, then build and deploy.
+
+### Second review fixes (16:25 PT)
+
+- A second review found that a healthy run could be marked Stopped during a long silent Notte or
+  Smol call (8 minutes with no save). It would then lose its lock and keep going without it.
+  - Fix: a 20-second check-in renews the lock (3-minute hold), and a missed check-in for
+    2 minutes marks the run Stopped.
+  - Every save is guarded by `status = 'running'`. A run that was stopped throws, opens nothing
+    more, and is not flipped back to done.
+- `settleDemo` was releasing a lock it no longer owned. Fix: it only changes and releases the run
+  when `updated_at` is unchanged (optimistic check).
+- The signed-in exit took the lock after paying, with a 5-minute hold. Fix: it now takes the lock
+  before paying and holds it for 50 minutes until the end. While a live run holds the portal, it
+  pays nothing.
+- A database error after a verified run no longer rewrites that run as failed.
+- Left as is (low risk):
+  - Anyone can curl-cancel an SBX ID once it is visible. A narrow timing window could then give a
+    false Verified, if Notte's click on a missing button does not raise an error.
+  - Frame polls are not cached.
+- Checks: `npm test` 68/68 (15 live-demo tests, including a regression test for each finding),
+  Python OK, build OK, and the browser run at both widths shows Verified plus a TraceRoot trace ID.

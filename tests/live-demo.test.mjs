@@ -257,3 +257,76 @@ test("the TraceRoot upload is OTLP protobuf with a run span and a span per step"
   assert.equal(sent.init.headers.authorization, "Bearer k");
   assert.deepEqual(await sendTrace({ TRACEROOT_API_KEY: "k" }, demo, async () => new Response("", { status: 415 })), { state: "failed", status: 415 });
 });
+
+test("a run marked stopped by a poll goes no further and opens nothing", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const { body } = await startLiveDemo(env);
+  let opened = false;
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
+    runOnMachine: async () => {
+      // A poll far in the future finds no beat and settles the run.
+      await settleDemo(db, await getDemo(db, body.demo.id), Date.now() + 10 * 60 * 1000);
+      return trustedMachine();
+    },
+    cancelInBrowser: async () => { opened = true; return { ok: true, confirmation: "BL-AAAAAA" }; },
+    sendTrace: noTrace,
+  });
+  assert.equal(ran.status, 409);
+  assert.equal(opened, false);
+  assert.equal(await readSubscription(db), null, "no subscription was opened after the run lost the portal");
+  assert.equal((await getDemo(db, body.demo.id)).status, "failed", "the stopped run is not flipped back to done");
+  assert.equal(await takePortal(db, "next", 60000), true);
+});
+
+test("a settle that loses the race to the claim leaves the run and its lock alone", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const { body } = await startLiveDemo(env, now);
+  const stale = await getDemo(db, body.demo.id); // read while ready
+  db.prepare("UPDATE live_demos SET status = 'running', updated_at = ? WHERE id = ?").bind(new Date(now + 91000).toISOString(), body.demo.id).run();
+  await takePortal(db, body.demo.id, 60000, now + 91000);
+  const after = await settleDemo(db, stale, now + 92000);
+  assert.equal(after.status, "running");
+  assert.equal(await takePortal(db, "intruder", 60000, now + 93000), false, "the claimed run keeps the portal");
+});
+
+test("the beat keeps a long call alive and holds the portal", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const { body } = await startLiveDemo(env);
+  let midway;
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
+    beatMs: 10,
+    runOnMachine: async () => {
+      await new Promise((r) => setTimeout(r, 80));
+      midway = await getDemo(db, body.demo.id);
+      return trustedMachine();
+    },
+    cancelInBrowser: clickingBrowser(db),
+    sendTrace: noTrace,
+  });
+  assert.equal(ran.body.demo.status, "done");
+  assert.ok(Date.parse(midway.updated_at) > Date.parse(midway.created_at), "the beat wrote during the long call");
+});
+
+test("the signed-in exit pays nothing while a live run holds the portal", async () => {
+  const { executeApprovedExit } = await import("../worker/agent-exit.mjs");
+  const db = d1();
+  db.prepare("CREATE TABLE runs (id TEXT PRIMARY KEY, sub TEXT NOT NULL, text TEXT NOT NULL, vendor TEXT NOT NULL, status TEXT NOT NULL, events TEXT NOT NULL, tail TEXT NOT NULL, amount REAL NOT NULL, created_at TEXT NOT NULL, decided_at TEXT)").run();
+  db.prepare("INSERT INTO runs VALUES ('r1', 'github:1', 'end Hatchwork', 'Hatchwork', 'running', '[]', '[]', 4800, '2026-12-14T00:00:00Z', NULL)").run();
+  await takePortal(db, "live-run", 60000);
+  const realFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error("no network in this test"); };
+  try {
+    const run = { id: "r1", sub: "github:1", text: "end Hatchwork", vendor: "Hatchwork", amount: 4800, created_at: "2026-12-14T00:00:00Z", events: "[]" };
+    const out = await executeApprovedExit({ ...keys, DB: db }, run, [{ kind: "owner", text: "yes" }], [], ORIGIN);
+    assert.equal(out.decided, "stopped");
+    assert.match(out.reason, /Nothing was paid/);
+    assert.equal(called, false, "no browser call was made");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

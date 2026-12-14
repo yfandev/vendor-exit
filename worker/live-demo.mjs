@@ -22,9 +22,12 @@ import { openSandbox, readSubscription, releasePortal, takePortal } from "./vend
 export const DEMO_ID = /^[0-9a-f-]{36}$/;
 // A created run must be started within this time, or it gives the portal back.
 const READY_MS = 90 * 1000;
-// A running run that saves nothing for this long has stopped (the machine step
-// can take five minutes on its own).
-const STALE_MS = 8 * 60 * 1000;
+// A running run beats every 20 seconds while its request is alive, also during
+// long Smol and Notte calls. No beat for this long means the request is gone.
+const BEAT_MS = 20 * 1000;
+const STALE_MS = 2 * 60 * 1000;
+// Each beat renews the portal lock for this long.
+const HOLD_MS = 3 * 60 * 1000;
 // Each run starts one Smol machine and one Notte browser. Cap the spend per day.
 export const DAILY_RUNS = 40;
 
@@ -76,8 +79,10 @@ export async function settleDemo(db, row, now = Date.now()) {
   if (open) Object.assign(open, { status: "failed", text: row.status === "ready" ? "The run was never started." : "The run stopped reporting. Nothing after this step is known." });
   for (const s of steps) if (s.status === "pending") s.status = "skipped";
   const finished = new Date(now).toISOString();
-  await db.prepare("UPDATE live_demos SET status = 'failed', steps = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?")
-    .bind(JSON.stringify(steps), finished, finished, row.id, row.status).run();
+  const settled = await db.prepare("UPDATE live_demos SET status = 'failed', steps = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ? AND updated_at = ?")
+    .bind(JSON.stringify(steps), finished, finished, row.id, row.status, row.updated_at).run();
+  // Someone else moved the run first (it was claimed or it beat): leave it alone.
+  if (!changes(settled)) return (await db.prepare("SELECT * FROM live_demos WHERE id = ?").bind(row.id).first()) || row;
   await releasePortal(db, row.id);
   return { ...row, status: "failed", steps: JSON.stringify(steps), finished_at: finished };
 }
@@ -134,8 +139,8 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
   const claimed = await db.prepare("UPDATE live_demos SET status = 'running', updated_at = ? WHERE id = ? AND status = 'ready'")
     .bind(new Date(now()).toISOString(), id).run();
   if (!changes(claimed)) return { status: 409, body: { error: "This live run already started.", demo: readDemo(row) } };
-  // Hold the portal for the whole run.
-  if (!(await takePortal(db, id, STALE_MS + 15 * 60 * 1000, now()))) {
+  // Hold the portal for the whole run; the beat renews it.
+  if (!(await takePortal(db, id, HOLD_MS, now()))) {
     await db.prepare("UPDATE live_demos SET status = 'ready' WHERE id = ?").bind(id).run();
     const settled = await settleDemo(db, { ...row, updated_at: new Date(0).toISOString() }, now());
     return { status: 409, body: { error: "The portal was given to another run. Start a new one.", demo: readDemo(settled) } };
@@ -149,19 +154,47 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
   const begin = (key, text) => Object.assign(step(key), { status: "running", text, startedAt: iso() });
   const end = (key, fields) => Object.assign(step(key), { status: "done", endedAt: iso(), ...fields });
 
+  // A run that was settled as stopped, or lost the portal, goes no further.
+  class Lost extends Error {}
+  let lost = false;
+  let finished = false;
+
   async function save(status = "running") {
+    if (lost) throw new Lost();
     const at = iso();
-    await db.prepare("UPDATE live_demos SET status = ?, account = ?, steps = ?, browser = ?, updated_at = ?, finished_at = ? WHERE id = ?")
+    const saved = await db.prepare("UPDATE live_demos SET status = ?, account = ?, steps = ?, browser = ?, updated_at = ?, finished_at = ? WHERE id = ? AND status = 'running'")
       .bind(status, account, JSON.stringify(steps), JSON.stringify(browser), at, status === "running" ? null : at, id).run();
+    if (!changes(saved)) {
+      lost = true;
+      throw new Lost();
+    }
   }
+
+  // The beat keeps the run alive and the portal held while the request lives.
+  const beat = setInterval(async () => {
+    try {
+      const alive = await db.prepare("UPDATE live_demos SET updated_at = ? WHERE id = ? AND status = 'running'")
+        .bind(iso(), id).run();
+      if (!changes(alive) || !(await takePortal(db, id, HOLD_MS, now()))) lost = true;
+    } catch {
+      // The next beat tries again.
+    }
+  }, deps.beatMs || BEAT_MS);
 
   async function finish(status) {
     await save(status);
-    await releasePortal(db, id);
-    const done = readDemo(await getDemo(db, id));
-    const sent = await trace(env, done);
-    await db.prepare("UPDATE live_demos SET trace = ? WHERE id = ?").bind(JSON.stringify(sent), id).run();
-    return { status: 200, body: { demo: { ...done, trace: sent } } };
+    finished = true;
+    clearInterval(beat);
+    let sent = { state: "failed" };
+    try {
+      await releasePortal(db, id);
+      sent = await trace(env, readDemo(await getDemo(db, id)));
+      await db.prepare("UPDATE live_demos SET trace = ? WHERE id = ?").bind(JSON.stringify(sent), id).run();
+    } catch {
+      // The run is already saved; a trace or lock error does not change it.
+    }
+    const done = await getDemo(db, id).catch(() => null);
+    return { status: 200, body: { demo: { ...(done ? readDemo(done) : {}), trace: sent } } };
   }
 
   async function fail(key, text) {
@@ -187,6 +220,11 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
 
     // A fresh subscription, opened right before the browser, under the lock.
     begin("sandbox", "Opening a test subscription…");
+    // The save fails if this run was settled as stopped while the machine ran.
+    await save();
+    if (lost || !(await takePortal(db, id, HOLD_MS, now()))) {
+      return await fail("sandbox", "Another run took the vendor portal. Nothing was opened or cancelled.");
+    }
     const sub = await openSandbox(db);
     account = sub.id;
     end("sandbox", { text: `Opened test subscription ${sub.id}. Status: Active.` });
@@ -227,10 +265,24 @@ export async function runLiveDemo(env, id, token, origin, deps = {}) {
       record: { account: record.id, status, confirmation: record.confirmation, changedAt: record.changed_at },
     });
     return await finish("done");
-  } catch {
+  } catch (err) {
+    clearInterval(beat);
+    const current = await getDemo(db, id).catch(() => null);
+    // Settled by someone else, or already saved as finished: report what is saved.
+    if (err instanceof Lost || finished) {
+      await releasePortal(db, id).catch(() => {});
+      return { status: 409, body: { error: "This run stopped reporting and was marked stopped.", demo: current ? readDemo(current) : undefined } };
+    }
     const running = steps.find((s) => s.status === "running");
     if (browser.status !== "pending") browser.status = "closed";
-    return fail(running?.key || "verify", "The run was interrupted. Nothing after this step ran.");
+    try {
+      return await fail(running?.key || "verify", "The run was interrupted. Nothing after this step ran.");
+    } catch {
+      await releasePortal(db, id).catch(() => {});
+      return { status: 500, body: { error: "The run was interrupted.", demo: current ? readDemo(current) : undefined } };
+    }
+  } finally {
+    clearInterval(beat);
   }
 }
 

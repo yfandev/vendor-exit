@@ -453,8 +453,12 @@ that account as it changes from Active to Cancelled.
   a portal lock from start to finish (`portal_locks` in D1), and the signed-in exit takes
   the same lock for its cancel step.
 - **Starting a run.** Only the page that created a run can start it (per-run token).
-- **Abandoned runs.** A run that is created but not started within 90 seconds is marked
-  Stopped. So is a run that stops reporting for 8 minutes.
+- **Abandoned runs.** A running run checks in every 20 seconds, including during long
+  Smol and Notte calls, and renews its lock. A run that is created but not started within
+  90 seconds is marked Stopped, and so is a run that misses its check-ins for 2 minutes.
+  A stopped run cannot continue: every save checks that it still holds the run. The signed-in
+  exit holds the lock from the payment to the end, so it pays nothing while a live run
+  holds the portal.
 - **Daily limit.** There are 40 runs a day.
 - **Secrets.** It needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN`, the same as the signed-in
   run. `TRACEROOT_API_KEY` is optional, and `TRACEROOT_OTLP_ENDPOINT` overrides the
