@@ -373,8 +373,12 @@ def _model(messages: list[dict]) -> dict:
         method="POST",
         headers={"authorization": "Bearer " + key, "content-type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=180) as res:
-        return json.loads(res.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=180) as res:
+            return json.loads(res.read().decode())
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", "replace")[:400]
+        raise RuntimeError(f"Model endpoint said {err.code}: {body}") from None
 
 
 def main() -> int:
@@ -399,7 +403,10 @@ def main() -> int:
             reply = _model(messages)
             message = (reply.get("choices") or [{}])[0].get("message") or {}
             calls = message.get("tool_calls") or []
-            messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
+            turn = {"role": "assistant", "content": message.get("content") or ""}
+            if calls:
+                turn["tool_calls"] = calls
+            messages.append(turn)
             if not calls:
                 messages.append({"role": "user", "content": "Use a tool. Send the report to Kai on BayChat before you finish."})
                 continue
