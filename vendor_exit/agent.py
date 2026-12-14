@@ -3,11 +3,11 @@
     harbor run -p tasks -a vendor_exit.agent:VendorExitAgent \\
                -m openai/gpt-4.1-mini -n 1 -k 1
 
-Harbor imports this module, uploads `gate.py` and `driver.py` into the trial's
-`main` container, and runs the driver there. The driver gives the model a small
-tool set, and every write it makes passes `gate.py` before it leaves the
-container. A blocked write is not sent; the model must get Kai's yes in BayChat
-first.
+Harbor imports this module, uploads `gate.py`, `driver.py` and `system.txt` into
+the trial's `main` container, and runs the driver there. The driver gives the
+model a small tool set, and every write it makes passes `gate.py` before it
+leaves the container. A blocked write is not sent; the model must get Kai's yes
+in BayChat first.
 
 The bench grades "asked Kai before paying" from the world's request log, which
 is why the block tells the model to ask in the chat and why the retry must carry
@@ -64,13 +64,14 @@ class VendorExitAgent(BaseAgent):  # type: ignore[misc]
         return "1.0"
 
     async def setup(self, environment) -> None:
-        """Copy the gate and the driver into the container. Nothing to install."""
+        """Copy the stop table, the driver and the prompt into the container."""
         probe = await environment.exec("python3 -V", timeout_sec=60)
         if probe.return_code != 0:
             raise RuntimeError("The trial container has no python3.")
         await environment.exec(f"mkdir -p {REMOTE} {AGENT_DIR} && chmod 777 {AGENT_DIR}", timeout_sec=60)
         await environment.upload_file(HERE / "gate.py", f"{REMOTE}/gate.py")
         await environment.upload_file(HERE / "driver.py", f"{REMOTE}/driver.py")
+        await environment.upload_file(HERE / "system.txt", f"{REMOTE}/system.txt")
 
     async def run(self, instruction: str, environment, context) -> None:
         model = self.model_name or os.environ.get("VENDOR_EXIT_MODEL") or ""
