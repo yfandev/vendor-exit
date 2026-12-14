@@ -41,9 +41,9 @@ const SAMPLE_BENCH: BenchSummary = {
 };
 
 describe("formatBenchResult", () => {
-  it("labels local mirror scores clearly as not an official Harbor run", () => {
+  it("labels Training Mirror scores clearly as not an official Harbor run", () => {
     const out = formatBenchResult(SAMPLE_BENCH);
-    expect(out).toContain("LOCAL MIRROR, not an official score");
+    expect(out).toContain("TRAINING MIRROR, not an official score");
     expect(out).not.toContain("official Harbor run");
     expect(out).toContain("PUBLIC (14 chores): Trusted 14/14 · Done 14/14");
     expect(out).toContain("Learning group (7, the agent learned from these): Trusted 7/7 · Done 7/7");

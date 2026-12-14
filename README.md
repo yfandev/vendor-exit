@@ -213,7 +213,7 @@ The stack splits cleanly into the three co-host layers (*a body, hands, and a co
 - **The conscience (`TraceRoot`):** Span capture across model/tool calls, offline eval detectors, repo-linked traces in `runner/run.mjs --stack`, and judge-replayable trajectories (`runner/traceroot.mjs`).
 - **Flagship UI/UX ([docs/UI_SPEC.md](docs/UI_SPEC.md)):** Designed as *"a ledger with a sealed machine inside it"*—light neutral paper and ink for stage projector legibility (`1440×900` and `1280×720`), obsidian strictly for the Smol Machine microVM hull and Exit Receipt backdrop, IBM Plex across three semantic voices (Sans = interface, Serif = human rules/dialogue, Mono = observed evidence), and four CVD-verified state hues plus hueless `FROZEN`.
   - **Four core views:** **View A (`Live` mission control)** featuring the **Fraud Intercept** (`68px` stacked domain diff + `BLOCKED BY CODE`) and **Spending-Cap Hold** (`$4,800.00` + 4 checks + `$40k` balance-floor bar); **View B (`Lab`)** with synchronized Before/After TraceRoot replay, 5-step learning loop, and 3-group Bench scoreboard; **View C (`Ledger`)** mapping all 13 rules to stops with the `15:30 PT` freeze seal; **View D (`Receipt`)** rendering one landscape archival sheet where every confirmation ID opens its exact observed screenshot crop.
-  - **Three always-badged run sources:** `LIVE (no mocks)`, `RECORDED REPLAY`, and `LOCAL MIRROR`.
+  - **Three always-badged run sources:** `LIVE (no mocks)`, `RECORDED REPLAY`, and `TRAINING MIRROR`.
   - **Frontend build & dev quickstart (`frontend/`):** React 19, Vite, TypeScript, Tailwind CSS v4, Motion, Lucide, and self-hosted `@fontsource` IBM Plex packages (`engine/` stays zero-dependency via `@engine` alias). Run `npm --prefix frontend run dev` for the live flagship UI (`http://127.0.0.1:5173`), `npm --prefix frontend test` (`7/7` Vitest tests), or `node tools/build-flagship.mjs` to bundle into `public/` with `worker.js`, `engine/`, and `/agent` preserved.
 
 ### Remaining win-critical gaps before 17:00 PT freeze
@@ -393,14 +393,23 @@ npm run e2e                # HTTP checks against Freebuff Production
 ```
 
 `npm run serve` opens a static preview at http://localhost:3000. Choose **Open your agent**
-to see the sign-in options or **Start the demo** to see the Grok cancellation simulation and then the Hatchwork exit. In the demo,
-select **Continue** at the fraud intercept, then **Approve** or **Decline** when Kai is asked.
-Open the receipt to see the result. Sign-in and live runs require the deployed
-Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
+to see the sign-in options or **Start run** to try Grok cancellation with a training account. The first attempt is denied. Choose **Allow Cursor**, find the sample plan, review it, then confirm and see the run history.
+Continue to Hatchwork. Select **Continue** at the fraud intercept, then **Approve** or **Decline** and open the receipt. The public receipt identifies its sample runner as **Training Mirror**. Sign-in and hosted runs require the deployed Worker. To preview on another device on a trusted network, set `HOST=0.0.0.0`.
 
-The homepage defaults to the local mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
+The homepage defaults to Training Mirror. Enable the live demo source with `VITE_ENABLE_LIVE_DEMO=true`
 only when its event-stream backend is configured. Set `VITE_ENABLE_RECORDED_DEMO=true`
 when the build includes a replay index and bundles under `frontend/public/replays/`.
+
+## Record the public demo
+
+After building, use an authorized Notte key in the recording environment.
+
+```sh
+npm run build
+node tools/record-grok-demo.mjs --notte /absolute/path/vendor-exit-demo.mp4
+```
+
+This opens a fresh recorded Notte browser, serves the built public demo in that browser, and saves the MP4 after the session closes. The recording shows the sample Grok allowlist block, permission change, cancellation and history, followed by the sample Hatchwork fraud check and receipt. No vendor account or Smol machine is needed. The separate Notte replay feature for signed-in Hatchwork runs uses the run's own browser sessions.
 
 ## Cursor Pro Plus billing
 

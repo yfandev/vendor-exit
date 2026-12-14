@@ -27,7 +27,7 @@ export function MachineFrame() {
     );
   };
 
-  // Local mirror: zero sponsor names, zero obsidian hull, plain paper-and-sunk frame
+  // Training Mirror: zero sponsor names, zero obsidian hull, plain paper-and-sunk frame
   if (state.source === "mirror") {
     return (
       <div className="viewport-fit flex-1 min-h-[14rem] lg:min-h-0 flex items-center justify-center">
@@ -59,10 +59,10 @@ export function MachineFrame() {
 
           <div className="border-t border-hairline pt-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4 text-[0.75rem] text-ink-3">
             <span>
-              Step <span className="num">{frame?.step ?? 0}</span> · Local mirror. Page text from{" "}
+              Step <span className="num">{frame?.step ?? 0}</span> · Training Mirror. Page text from{" "}
               <code className="num">engine/world.js</code>. No browser or microVM is running.
             </span>
-            <span>Simulated world: local mirror</span>
+            <span>Simulated world: Training Mirror</span>
           </div>
         </div>
       </div>

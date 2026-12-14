@@ -195,7 +195,7 @@ export function ReceiptView() {
                   </div>
                   {receiptData.source !== "live" && (
                     <div className="inline-block border border-rule-strong px-[0.45em] py-[0.1em] text-[0.7em] font-semibold uppercase tracking-[0.06em] text-ink-2 hatch">
-                      {receiptData.source === "recorded" ? "Recorded replay" : "Local mirror"}
+                      {receiptData.source === "recorded" ? "Recorded replay" : "Training Mirror"}
                     </div>
                   )}
                 </div>

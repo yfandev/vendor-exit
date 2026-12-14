@@ -2,23 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatMoney } from "../../lib/format";
 import { useApp } from "../../state/context";
 
-const DEMO_STEPS = {
-  intro: {
-    heading: "Try the demo",
-    detail: "First cancel a Grok subscription, then handle a vendor exit with safety checks.",
-    action: "Start the demo",
-  },
-  grok: {
-    heading: "Cancel Grok subscription",
-    detail: "Turn off renewal for the sample subscription. Access stays active until the billing period ends.",
-    action: "Cancel Grok in demo",
-  },
-  hatchwork: {
-    heading: "Simulated renewal is off",
-    detail: "Grok access continues through the end of the billing period. Next, check payment details and approval for Hatchwork.",
-    action: "Continue to Hatchwork",
-  },
-};
+import { GrokDemo } from "./GrokDemo";
 
 export function CommandStage() {
   const { state, availability, demoCommand, stopsData, startRun } = useApp();
@@ -27,12 +11,6 @@ export function CommandStage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [demoStep, setDemoStep] = useState<keyof typeof DEMO_STEPS>("intro");
-  const demoHeading = useRef<HTMLHeadingElement>(null);
-
-  useLayoutEffect(() => {
-    if (isDemo && demoStep !== "intro") demoHeading.current?.focus();
-  }, [demoStep, isDemo]);
 
   useEffect(() => {
     setCommand(demoCommand);
@@ -80,13 +58,6 @@ export function CommandStage() {
   );
 
   if (isDemo) {
-    const step = DEMO_STEPS[demoStep];
-    const advanceDemo = () => {
-      if (demoStep === "intro") setDemoStep("grok");
-      else if (demoStep === "grok") setDemoStep("hatchwork");
-      else void submit();
-    };
-
     return (
       <div className="h-full flex items-center justify-center py-4 lg:py-0">
         <section aria-labelledby="agent-heading" className="w-full max-w-[46rem] space-y-6 sm:space-y-8">
@@ -116,27 +87,7 @@ export function CommandStage() {
             </p>
           </div>
 
-          <section aria-labelledby="demo-step" className="space-y-2 border-t border-hairline pt-5">
-            <h2
-              id="demo-step"
-              ref={demoHeading}
-              tabIndex={-1}
-              className="text-[1rem] font-semibold text-ink"
-            >
-              {step.heading}
-            </h2>
-            <p className="text-[0.9375rem] text-ink-2">{step.detail}</p>
-            <p className="text-[0.875rem] text-ink-3">Demo with sample data.</p>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={advanceDemo}
-              className="inline-flex items-center min-h-[44px] rounded-[2px] border border-rule px-4 py-2 text-[0.9375rem] font-medium text-ink cursor-pointer hover:bg-sunk disabled:opacity-40"
-            >
-              {submitting ? "Starting Hatchwork…" : step.action}
-            </button>
-            {runError}
-          </section>
+          <GrokDemo onContinue={() => void submit()} submitting={submitting} error={error} />
         </section>
       </div>
     );

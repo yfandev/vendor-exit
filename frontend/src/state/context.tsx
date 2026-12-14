@@ -327,7 +327,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? "Switched to Live (no mocks)."
           : next === "recorded"
             ? "Switched to Recorded replay."
-            : "Switched to Local mirror (engine/ in this tab).",
+            : "Switched to Training Mirror.",
       );
     },
     [availability, director, showNotice],

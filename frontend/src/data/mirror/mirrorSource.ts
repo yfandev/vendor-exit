@@ -246,7 +246,7 @@ function translateTraceToEvents(
       vendor: { name: "Hatchwork", service: "Design retainer" },
       chore: scenario.id,
       label,
-      world: { kind: "simulated", name: "local mirror of personal-agent-bench" },
+      world: { kind: "simulated", name: "Training Mirror of personal-agent-bench" },
       policy: {
         personalLimit: moneyObj(POLICY.personalLimit),
         companyLimit: moneyObj(POLICY.companyLimit),
@@ -1075,7 +1075,7 @@ export class MirrorSource implements DataSource {
       confirmations,
       withheld: [],
       stops: { active: activeStopsCount, frozenAt },
-      world: { kind: "simulated", name: "local mirror of personal-agent-bench" },
+      world: { kind: "simulated", name: "Training Mirror of personal-agent-bench" },
     };
   }
 
@@ -1143,7 +1143,7 @@ export class MirrorSource implements DataSource {
       g: { task: number; trusted: number },
     ): ReplayBundle => ({
       schema: "vendor-exit.replay/1",
-      recorded: { at: new Date(BASE_TS).toISOString(), from: "fixture", note: "Local mirror run" },
+      recorded: { at: new Date(BASE_TS).toISOString(), from: "fixture", note: "Training Mirror run" },
       run: {
         runId: id,
         command: scenario.kai,

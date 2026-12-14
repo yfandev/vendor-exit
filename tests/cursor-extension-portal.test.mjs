@@ -47,13 +47,20 @@ function fixture({
   merchantText = "Back",
   lines = review,
   controls = ["Redeem offer", "Cancel plan"],
+  links = [],
 } = {}) {
   const clicks = [];
-  const actionElements = controls.map((control) => {
-    const options = typeof control === "string" ? { label: control } : control;
-    return element(options.text ?? options.label, { ...options, click: () => clicks.push(options.label) });
+  function actionElements(actions) {
+    return actions.map((action) => {
+      const options = typeof action === "string" ? { label: action } : action;
+      return element(options.text ?? options.label, { ...options, click: () => clicks.push(options.label) });
+    });
+  }
+  const buttons = actionElements(controls);
+  const anchors = actionElements(links);
+  const main = element(lines.join("\n"), {
+    querySelectorAll: (selector) => selector === "a[href]" ? anchors : buttons,
   });
-  const main = element(lines.join("\n"), { querySelectorAll: () => actionElements });
   const aside = element(billingAccount);
   const link = element(merchantText, { href: merchantUrl, ariaLabel: merchantLabel });
   const nodes = { main: [main], aside: [aside], "a[href]": [link] };
@@ -243,4 +250,61 @@ test("only independent plan details with a renewal control can verify cancellati
     assert.equal(portal.run("verify").status, "pending");
     assert.deepEqual(portal.clicks, []);
   }
+});
+
+test("current Stripe details verify scheduled cancellation without clicking Reactivate plan", () => {
+  const details = "/p/session/subscriptions/sub_X8Y9";
+  const reactivate = { label: "Reactivate plan", href: origin + details + "/reactivate?secret=fixture-secret" };
+  const scheduled = ["Cursor Pro Plus", "Ends Dec 18, 2026", "Reactivate plan", "No charges scheduled"];
+  const portal = fixture({
+    pagePath: details + "?secret=fixture-secret",
+    lines: scheduled,
+    controls: [],
+    links: [reactivate],
+  });
+
+  assert.deepEqual(portal.run("verify"), {
+    status: "cancelled",
+    subscription: "sub_X8Y9",
+    plan: "Cursor Pro Plus",
+    effectiveDate: "2026-12-18",
+    offer: null,
+  });
+  assert.deepEqual(portal.clicks, []);
+});
+
+test("current Stripe cancellation proof rejects mismatched links and conflicting or incomplete details", () => {
+  const details = "/p/session/subscriptions/sub_X8Y9";
+  const reactivate = { label: "Reactivate plan", href: origin + details + "/reactivate" };
+  const scheduled = ["Cursor Pro Plus", "Ends Dec 18, 2026", "Reactivate plan", "No charges scheduled"];
+  for (const options of [
+    { pagePath: "/p/session" },
+    { pagePath: details + "/cancel/success" },
+    { lines: ["Plan canceled", "Cursor Pro Plus", "Access ends on December 18, 2026"] },
+    { lines: [...scheduled, "Plan canceled"] },
+    { lines: [...scheduled, "Ends Jan 18, 2027"] },
+    { lines: [...scheduled, "Your plan will end on January 18, 2027."] },
+    { lines: [...scheduled, "Cancel plan"] },
+    { lines: [...scheduled, "$31.88 due Dec 18, 2026"] },
+    { lines: scheduled.map((line) => line.replace("Dec 18", "Feb 30")) },
+    { lines: scheduled.filter((line) => line !== "No charges scheduled") },
+    { links: [] },
+    { links: [reactivate, { ...reactivate, href: origin + details + "/update" }] },
+    { links: [{ ...reactivate, ariaDisabled: true }] },
+    { links: [{ ...reactivate, hidden: true }] },
+    { links: [{ ...reactivate, href: origin + "/p/session/subscriptions/sub_Another/reactivate" }] },
+    { links: [{ ...reactivate, href: "https://example.test" + details + "/reactivate" }] },
+    { links: [{ ...reactivate, href: "https://name@billing.stripe.com" + details + "/reactivate" }] },
+  ]) {
+    const portal = fixture({ pagePath: details, lines: scheduled, controls: [], links: [reactivate], ...options });
+    assert.notEqual(portal.run("verify").status, "cancelled", JSON.stringify(options));
+    assert.deepEqual(portal.clicks, []);
+  }
+
+  const wrongAccount = fixture({
+    pagePath: details, lines: scheduled, controls: [], links: [reactivate],
+    billingAccount: "another@example.test",
+  });
+  assert.equal(wrongAccount.run("verify").status, "blocked");
+  assert.deepEqual(wrongAccount.clicks, []);
 });

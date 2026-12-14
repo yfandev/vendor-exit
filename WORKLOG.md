@@ -184,6 +184,7 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
   - Frame polls are not cached.
 - Checks: `npm test` 68/68 (15 live-demo tests, including a regression test for each finding),
   Python OK, build OK, and the browser run at both widths shows Verified plus a TraceRoot trace ID.
+
 ## Cursor vendor allowlist and GitHub sign-in · 2026-12-13
 
 - Merged upstream through 4d4559c in the separate Cursor release worktree, including the signed-in Notte live frames and replay changes. The original checkout and scratchpad were left alone.
@@ -199,3 +200,13 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
 - Integrated the signed-in Cursor billing pilot with current main in an isolated checkout. Both the Grok sample walkthrough and the live Hatchwork sandbox remain accessible on the homepage. The build packages all three routes and the Chrome companion.
 - Build, 134 Node tests, 11 frontend tests, 60 Python tests (two Harbor skips), and 23 HTTP checks passed. The HTTP smoke test accepts the retainer's empty, active, and settled states and checks that only an active sandbox exposes cancellation. The desktop browser reached billing review with a mocked Chrome companion. No provider billing action was submitted. EnricoQA was stopped at Michael's request.
 - Freebuff Production remains a separate owner action. Upload the build from main with the existing D1 and OAuth configuration, then verify the companion download and the signed-in review path before a real billing decision.
+
+## Grok cancellation and the Training Mirror · 2026-12-13
+
+- The public run starts with Cursor (Grok) disallowed. A rejected request leads to a distinct allowlist action. The next request finds the training subscription, presents Cursor Pro Plus for explicit confirmation and leaves a five-step run history before the Hatchwork handoff. The receipt, source switcher and benchmark use Training Mirror for the simulation.
+- EnricoQA's breaker reproduced a rapid-click bypass. The allow control now lives in its vendor row and ignores repeated pointer clicks. The original five simulated users replayed the fix. Browser sign-out returned to the single GitHub entry and denied API requests after reload. Subsequent copy checks covered the new source label with desktop and phone viewports.
+- The companion recognizes the Stripe details observed in the supervised live test, including the same-subscription Reactivate plan link, access end date and no scheduled charge. It requires a fresh readback of the subscription details before verification. In the installed Chrome fixture, a transient Plan canceled page remained unverified and the reopened details verified renewal off. Retention and stale approval after revocation also passed. The account check still requires exact Stripe identity evidence. No live companion cancellation was submitted.
+- The build passed 120 Node tests, 13 frontend tests, 22 HTTP checks, 53 eval unit tests and 60 Python guard and adapter tests with two Harbor-dependent skips. Local browser checks covered the sample Grok run and the Hatchwork receipt. Mac Studio's parent directory contains the artifact and browser evidence.
+- A dedicated key in the owner's Notte workspace runs the recorder against a reserved demo origin with only built assets. The credentials remain in owner-only storage on Studio. The recorder exercises the visible controls and saves the Notte MP4, with no subscription or Smol machine involved.
+
+- Integrated the pilot's follow-up at 53d4992, including Chrome companion 0.2.1 and the Stripe cancellation readback update. The final build passed 136 Node tests, 13 frontend tests, and 23 HTTP checks. The signed-in setup passed at 390px, and the updated desktop training sequence showed the allowlist block, approval, and five history entries. The tested Freebuff archive contains only the build output and deployment manifest.

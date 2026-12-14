@@ -145,7 +145,7 @@ export function TopBar() {
           {state.source === "mirror" && (
             <>
               <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-[2px] border border-ink text-ink bg-sheet hatch text-[0.6875rem] sm:text-[0.75rem] font-semibold uppercase tracking-[0.06em] whitespace-nowrap">
-                LOCAL MIRROR
+                TRAINING MIRROR
               </span>
               <span className="text-[0.8125rem] text-ink-3 hidden xl:inline">
                 engine/ in this tab

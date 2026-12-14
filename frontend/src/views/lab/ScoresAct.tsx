@@ -148,7 +148,7 @@ export function ScoresAct() {
           <div className="inline-block px-2 py-0.5 border border-ink bg-sheet hatch text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-ink">
             {benchData.source === "official_harbor"
               ? `OFFICIAL · Harbor · k=${benchData.runsPerChore}`
-              : `LOCAL MIRROR · ${benchData.runsPerChore} run per chore`}
+              : `TRAINING MIRROR · ${benchData.runsPerChore} run per chore`}
           </div>
           <div className="text-[0.8125rem] text-ink-3">
             stops FROZEN 15:30 PT
