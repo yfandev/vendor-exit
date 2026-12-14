@@ -42,6 +42,26 @@ export async function readSubscription(db, id) {
   return (await db.prepare("SELECT * FROM hatchwork_subscriptions ORDER BY created_at DESC LIMIT 1").first()) || null;
 }
 
+// The retainer page shows the newest subscription, so only one run may open
+// and cancel one at a time. Taking the lock is one statement: it succeeds when
+// the lock is free, expired, or already held by the same run.
+const PORTAL_LOCK = "hatchwork-retainer";
+
+export async function takePortal(db, holder, ttlMs, now = Date.now()) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS portal_locks (name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires INTEGER NOT NULL)").run();
+  const taken = await db.prepare(
+    "INSERT INTO portal_locks (name, holder, expires) VALUES (?, ?, ?) " +
+    "ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, expires = excluded.expires " +
+    "WHERE portal_locks.expires < ? OR portal_locks.holder = excluded.holder",
+  ).bind(PORTAL_LOCK, holder, now + ttlMs, now).run();
+  return Boolean(taken?.meta?.changes ?? taken?.changes);
+}
+
+export async function releasePortal(db, holder) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS portal_locks (name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires INTEGER NOT NULL)").run();
+  await db.prepare("DELETE FROM portal_locks WHERE name = ? AND holder = ?").bind(PORTAL_LOCK, holder).run();
+}
+
 // Only an active subscription can be cancelled, and only once.
 export async function cancelSubscription(db, id) {
   if (!SANDBOX_ID.test(String(id))) return { ok: false };

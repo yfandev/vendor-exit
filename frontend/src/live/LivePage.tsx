@@ -11,7 +11,8 @@ type Step = {
 type Demo = {
   id: string;
   status: "ready" | "running" | "done" | "failed";
-  account: string;
+  account: string | null;
+  trace: { state: "recorded"; traceId: string } | { state: "off" | "failed"; status?: number } | null;
   steps: Step[];
   browser: { status: "pending" | "starting" | "watching" | "closed"; hasSession: boolean } | null;
 };
@@ -19,13 +20,14 @@ type Replay = { state: "processing" | "unavailable" | "loading" | "error" } | { 
 
 const ID = /^[0-9a-f-]{36}$/;
 
-async function call(path: string, init?: RequestInit): Promise<{ demo?: Demo; error?: string; status: number }> {
+async function call(path: string, init?: RequestInit): Promise<{ demo?: Demo; token?: string; error?: string; status: number }> {
   const response = await fetch(path, { credentials: "same-origin", ...init });
   const body = await response.json().catch(() => ({}));
   return { ...body, status: response.status };
 }
 
-const post = (path: string) => call(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+const post = (path: string, body: object = {}) =>
+  call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 const tone: Record<StepStatus, string> = {
   pending: "text-ink-4 border-hairline",
@@ -149,10 +151,10 @@ export function LivePage() {
         return;
       }
       // This request stays open until the run ends. The poll shows each step.
-      void post(`/api/live-demo/${started.demo.id}/run`).then((done) => {
+      void post(`/api/live-demo/${started.demo.id}/run`, { token: started.token }).then((done) => {
         if (done.demo) setDemo(done.demo);
         else if (done.status !== 409) setError(done.error || "The run ended without a result.");
-      }).catch(() => setError("The connection dropped. The run continues on the server; this page keeps checking."));
+      }).catch(() => setError("The connection dropped. This page keeps checking; a run that stopped is marked Stopped within a few minutes."));
     } catch {
       setError("The live run did not start. Check the connection and try again.");
     } finally {
@@ -171,7 +173,7 @@ export function LivePage() {
           <p className="text-sm font-semibold uppercase tracking-[0.08em] text-ink-3">Vendor Exit · live run</p>
           <h1 className="text-[1.75rem] sm:text-[2.5rem] leading-tight font-medium text-ink">Cancel a subscription, live</h1>
           <p className="max-w-[44rem] text-[1rem] text-ink-2">
-            Each run opens a new test subscription, runs the agent in a new Smol machine, cancels it with a Notte
+            Each run starts the agent in a new Smol machine, opens a new test subscription, cancels it with a Notte
             browser, then reads the vendor&apos;s own record. Test portal only. No money moves.
           </p>
         </div>
@@ -189,7 +191,8 @@ export function LivePage() {
 
       {!demo && (
         <p className="text-ink-3">
-          Press <strong className="text-ink">Run live demo</strong>. A run takes about a minute.{" "}
+          Press <strong className="text-ink">Run live demo</strong>. A run takes a minute or two. Keep this page open
+          while it runs.{" "}
           <a className="underline" href="/">Walkthrough with sample data</a> ·{" "}
           <a className="underline" href="/agent">Your own agent</a>
         </p>
@@ -221,6 +224,15 @@ export function LivePage() {
             </p>
           )}
 
+          {demo.trace && (
+            <p className="text-sm text-ink-3" role="status">
+              {demo.trace.state === "recorded"
+                ? <>Sent to TraceRoot as trace <span className="font-mono text-ink-2">{demo.trace.traceId}</span>.</>
+                : demo.trace.state === "off" ? "TraceRoot is not set up on this site, so this run was not traced."
+                  : "TraceRoot did not accept this run's trace."}
+            </p>
+          )}
+
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-sm bg-obsidian p-4 space-y-3 min-w-0" aria-label="Notte browser">
               <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-on-obsidian-2">Notte browser</h2>
@@ -228,23 +240,28 @@ export function LivePage() {
               {demo.browser?.status === "closed" && demo.browser.hasSession && <ReplayPlayer id={demo.id} />}
               {(!demo.browser || demo.browser.status === "pending" || demo.browser.status === "starting") && (
                 <p className="text-sm text-on-obsidian-2">
-                  {demo.browser?.status === "starting" ? "Starting the browser…" : "The browser opens after the agent's run in the Smol machine passes."}
+                  {demo.browser?.status === "starting" ? "Starting the browser…" : demo.status === "failed" ? "The browser did not open." : "The browser opens after the agent's run in the Smol machine passes."}
                 </p>
               )}
             </section>
             <section className="rounded-sm border border-hairline bg-sheet p-4 space-y-3 min-w-0" aria-label="Vendor portal">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-ink-3">Vendor portal · {demo.account}</h2>
-                <a className="text-sm underline text-ink-2" href={`/hatchwork/account/retainer?acct=${demo.account}`} target="_blank" rel="noreferrer">Open the portal</a>
+                <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-ink-3">Vendor portal{demo.account ? ` · ${demo.account}` : ""}</h2>
+                {demo.account && (
+                  <a className="text-sm underline text-ink-2" href={`/hatchwork/account/retainer?acct=${demo.account}`} target="_blank" rel="noreferrer">Open the record</a>
+                )}
               </div>
-              <iframe
+              {!demo.account && (
+                <p className="text-sm text-ink-3">The test subscription opens after the Smol machine passes, right before the browser.</p>
+              )}
+              {demo.account && <iframe
                 key={portalKey}
                 title={`Hatchwork retainer page for ${demo.account}`}
                 className="pointer-events-none h-[22rem] w-full rounded-sm border border-hairline bg-white"
                 sandbox=""
                 tabIndex={-1}
                 src={`/hatchwork/account/retainer?acct=${demo.account}`}
-              />
+              />}
               <p className="text-sm text-ink-3">This frame reloads the vendor&apos;s page after every step. It shows the record, not the agent&apos;s report.</p>
             </section>
           </div>

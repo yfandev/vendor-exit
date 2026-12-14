@@ -428,26 +428,39 @@ push to `main` does not go live by itself: run the build and the deploy after it
 ## Live demo (for judges)
 
 Open **/live** (or **Run live demo** on the homepage) and press **Run live demo**. No sign-in.
-One run takes about a minute:
+Keep the page open while it runs (a minute or two):
 
-1. **Fresh sandbox.** The Worker opens a new test subscription in the Hatchwork portal
-   (`SBX-XXXXXX`, status Active, stored in D1).
-2. **Smol machine.** A new microVM runs the agent with all its stops
-   (`/machine-run.js`). If a stop breaks, the run ends and no browser opens. The machine
-   is deleted after the run.
+1. **Smol machine.** A new microVM runs the agent with all 11 stops (`/machine-run.js`).
+   If a stop breaks, the run ends there and no browser opens. The machine is deleted
+   after the run.
+2. **Fresh sandbox.** The Worker opens a new test subscription in the Hatchwork portal
+   (`SBX-XXXXXX`, status Active, stored in D1), right before the browser.
 3. **Notte browser.** The deployed Hatchwork function opens `/hatchwork/account/retainer`
    and clicks **Cancel retainer** and **Confirm cancellation**. The click asks the server
    to change the record. The page shows the confirmation number only after the server
    writes it.
-4. **Verify.** The Worker reads the vendor's record for that subscription. The run passes
-   only when it says Cancelled with the same number the browser read on the page.
+4. **Verify.** The Worker reads the vendor's record. The run passes only when the record
+   says Cancelled, has the number the browser read, and changed after the browser started.
+5. **TraceRoot.** With `TRACEROOT_API_KEY` in Production, the run is sent to TraceRoot as
+   one OTLP trace: one span for the run and one span per step (`worker/traceroot.mjs`).
+   TraceRoot takes protobuf only, so the Worker encodes it. The page shows the trace ID,
+   or says the run was not traced.
 
-The page shows each step, the live Notte frames and the replay, and the vendor's record
-page for that account as it changes from Active to Cancelled. Only one run can go at a
-time, and there are 40 runs a day, since each run starts a machine and a browser. It
-needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN` in Production, the same secrets as the
-signed-in run. TraceRoot is not in this path; `npm run stack` records the TraceRoot
-trace.
+The page shows each step, the live Notte frames and replay, and the vendor's record for
+that account as it changes from Active to Cancelled.
+
+- **One run at a time.** The portal shows the newest subscription. So each live run holds
+  a portal lock from start to finish (`portal_locks` in D1), and the signed-in exit takes
+  the same lock for its cancel step.
+- **Starting a run.** Only the page that created a run can start it (per-run token).
+- **Abandoned runs.** A run that is created but not started within 90 seconds is marked
+  Stopped. So is a run that stops reporting for 8 minutes.
+- **Daily limit.** There are 40 runs a day.
+- **Secrets.** It needs `NOTTE_API_KEY` and `SMOL_CLOUD_TOKEN`, the same as the signed-in
+  run. `TRACEROOT_API_KEY` is optional, and `TRACEROOT_OTLP_ENDPOINT` overrides the
+  default endpoint.
+- **Host.** The deployed function always opens `ve.freebuff.site`, so the live run only
+  verifies on that host.
 
 ## What happens when you say yes
 

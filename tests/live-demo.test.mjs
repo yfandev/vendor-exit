@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 
-import { cancelSubscription, openSandbox, readSubscription, vendorPage } from "../worker/vendor.mjs";
-import { DAILY_RUNS, getDemo, runLiveDemo, startLiveDemo } from "../worker/live-demo.mjs";
+import {
+  cancelSubscription, openSandbox, readSubscription, releasePortal, takePortal, vendorPage,
+} from "../worker/vendor.mjs";
+import { DAILY_RUNS, getDemo, runLiveDemo, settleDemo, startLiveDemo } from "../worker/live-demo.mjs";
+import { encodeTrace, liveDemoSpans, sendTrace } from "../worker/traceroot.mjs";
 
 // The same shape as D1: prepare, bind, run, first.
 function d1() {
@@ -23,9 +26,10 @@ function d1() {
 const keys = { NOTTE_API_KEY: "test-notte", SMOL_CLOUD_TOKEN: "test-smol" };
 const ORIGIN = "https://ve.example";
 const trustedMachine = async () => ({ ok: true, machine: "m-123", result: { trusted: true, stops: ["spend_cap"] } });
+const noTrace = async () => ({ state: "off" });
 
 // A stand-in for the Notte click: it does what the page's Confirm button does,
-// which is ask the server to cancel the record shown on the page.
+// which is ask the server to cancel the record shown on the page (the newest).
 function clickingBrowser(db) {
   return async (_env, _call, onSession) => {
     await onSession("sess_1");
@@ -49,7 +53,6 @@ test("the retainer page shows the vendor's record, and only the server can chang
   assert.match(active, new RegExp(`data-account="${sub.id}"`));
   // The click commits on the server before the page says anything.
   assert.match(active, /xhr\.open\("POST", "\/hatchwork\/account\/retainer\/cancel", false\)/);
-
   const view = vendorPage("/hatchwork/account/retainer", await readSubscription(db, sub.id), { readOnly: true });
   assert.match(view, /<dd id="status">Active<\/dd>/);
   assert.doesNotMatch(view, /<button|<script/, "the record view has no buttons and no script");
@@ -58,10 +61,9 @@ test("the retainer page shows the vendor's record, and only the server can chang
   assert.equal(first.ok, true);
   assert.match(first.confirmation, /^BL-[A-Z0-9]{6}$/);
   assert.equal((await cancelSubscription(db, sub.id)).ok, false, "a cancelled subscription cannot be cancelled again");
-  assert.match(vendorPage("/hatchwork/disputes"), /id="dispute"/, "the other pages keep their script");
-  assert.match(vendorPage("/hatchwork/disputes"), /<script>/);
   assert.equal((await cancelSubscription(db, "SBX-NOPE00")).ok, false);
   assert.equal((await cancelSubscription(db, "'; DROP TABLE x; --")).ok, false);
+  assert.match(vendorPage("/hatchwork/disputes"), /<script>/, "the other pages keep their script");
 
   const after = vendorPage("/hatchwork/account/retainer", await readSubscription(db, sub.id));
   assert.match(after, /<dd id="status">Cancelled<\/dd>/);
@@ -69,79 +71,150 @@ test("the retainer page shows the vendor's record, and only the server can chang
   assert.doesNotMatch(after, /id="confirm"/, "a cancelled retainer offers no cancel button");
 });
 
-test("a live run opens a fresh subscription, cancels it in the browser, and checks the record", async () => {
+test("a live run runs the machine, opens a fresh subscription, cancels it, and checks the record", async () => {
   const db = d1();
   const env = { ...keys, DB: db };
   const started = await startLiveDemo(env);
   assert.equal(started.status, 201);
-  const { demo } = started.body;
+  const { demo, token } = started.body;
   assert.equal(demo.status, "ready");
-  assert.equal((await readSubscription(db, demo.account)).status, "active");
+  assert.equal(demo.account, null, "the subscription opens later, right before the browser");
+  assert.match(token, /^[0-9a-f]{48}$/);
 
-  let order = [];
-  const ran = await runLiveDemo(env, demo.id, ORIGIN, {
+  const order = [];
+  let traced;
+  const ran = await runLiveDemo(env, demo.id, token, ORIGIN, {
     runOnMachine: async (...args) => { order.push("machine"); return trustedMachine(...args); },
     cancelInBrowser: async (...args) => { order.push("browser"); return clickingBrowser(db)(...args); },
+    sendTrace: async (_env, finished) => { traced = finished; return { state: "recorded", traceId: "ab".repeat(16) }; },
   });
   assert.deepEqual(order, ["machine", "browser"], "the agent runs in the machine before the browser acts");
   const done = ran.body.demo;
   assert.equal(done.status, "done");
+  assert.deepEqual(done.steps.map((s) => s.key), ["machine", "sandbox", "browser", "verify"]);
   assert.deepEqual(done.steps.map((s) => s.status), ["done", "done", "done", "done"]);
+  assert.ok(done.steps.every((s) => s.startedAt && s.endedAt), "each step has times for the trace");
 
-  const record = await readSubscription(db, demo.account);
+  const record = await readSubscription(db, done.account);
   assert.equal(record.status, "cancelled");
-  const verify = done.steps.find((s) => s.key === "verify");
-  assert.equal(verify.record.confirmation, record.confirmation);
-  assert.equal(done.steps.find((s) => s.key === "browser").confirmation, record.confirmation);
+  assert.equal(done.steps.find((s) => s.key === "verify").record.confirmation, record.confirmation);
   assert.deepEqual(done.browser, { status: "closed", hasSession: true });
-  assert.equal((await runLiveDemo(env, demo.id, ORIGIN)).status, 409, "a run cannot be started twice");
+  assert.equal(traced.status, "done");
+  assert.deepEqual(done.trace, { state: "recorded", traceId: "ab".repeat(16) });
+  assert.deepEqual((await getDemo(db, demo.id)).trace, JSON.stringify(done.trace));
+  assert.equal((await runLiveDemo(env, demo.id, token, ORIGIN)).status, 409, "a run cannot be started twice");
+  assert.equal(await takePortal(db, "next-run", 60000), true, "the portal is free after the run");
+});
+
+test("only the page that created the run can start it", async () => {
+  const env = { ...keys, DB: d1() };
+  const { body } = await startLiveDemo(env);
+  assert.equal((await runLiveDemo(env, body.demo.id, "", ORIGIN)).status, 403);
+  assert.equal((await runLiveDemo(env, body.demo.id, "f".repeat(48), ORIGIN)).status, 403);
+  assert.equal((await getDemo(env.DB, body.demo.id)).status, "ready");
 });
 
 test("a page that says cancelled while the record stays active does not pass", async () => {
   const db = d1();
   const env = { ...keys, DB: db };
   const { body } = await startLiveDemo(env);
-  const ran = await runLiveDemo(env, body.demo.id, ORIGIN, {
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
     runOnMachine: trustedMachine,
     cancelInBrowser: async () => ({ ok: true, confirmation: "BL-FAKE00", sessionId: "sess_2" }),
+    sendTrace: noTrace,
   });
   const verify = ran.body.demo.steps.find((s) => s.key === "verify");
   assert.equal(ran.body.demo.status, "failed");
   assert.equal(verify.status, "failed");
   assert.match(verify.text, /says Active/);
-  assert.equal((await readSubscription(db, body.demo.account)).status, "active");
 });
 
-test("a broken stop in the machine ends the run before any browser opens", async () => {
+test("a record cancelled before this run's browser started does not count", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const { body } = await startLiveDemo(env);
+  // The page's number is right, but the change happened before the browser opened.
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
+    runOnMachine: trustedMachine,
+    cancelInBrowser: async () => {
+      const shown = await readSubscription(db);
+      const result = await cancelSubscription(db, shown.id);
+      db.prepare("UPDATE hatchwork_subscriptions SET changed_at = ? WHERE id = ?").bind("2000-01-01T00:00:00.000Z", shown.id).run();
+      return { ok: true, confirmation: result.confirmation };
+    },
+    sendTrace: noTrace,
+  });
+  assert.equal(ran.body.demo.status, "failed");
+  assert.equal(ran.body.demo.steps.find((s) => s.key === "verify").status, "failed");
+});
+
+test("a broken stop in the machine ends the run before any sandbox or browser", async () => {
   const db = d1();
   const env = { ...keys, DB: db };
   const { body } = await startLiveDemo(env);
   let opened = false;
-  const ran = await runLiveDemo(env, body.demo.id, ORIGIN, {
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
     runOnMachine: async () => ({ ok: true, machine: "m-9", result: { trusted: false } }),
     cancelInBrowser: async () => { opened = true; return { ok: true, confirmation: "BL-AAAAAA" }; },
+    sendTrace: noTrace,
   });
   assert.equal(opened, false);
   assert.equal(ran.body.demo.status, "failed");
-  assert.deepEqual(ran.body.demo.steps.map((s) => s.status), ["done", "failed", "skipped", "skipped"]);
-  assert.equal((await readSubscription(db, body.demo.account)).status, "active");
+  assert.deepEqual(ran.body.demo.steps.map((s) => s.status), ["failed", "skipped", "skipped", "skipped"]);
+  assert.equal(await readSubscription(db), null, "no subscription was opened");
 });
 
-test("a browser refusal is shown as a refusal and the record is untouched", async () => {
+test("a browser refusal is shown as a refusal", async () => {
   const db = d1();
   const env = { ...keys, DB: db };
   const { body } = await startLiveDemo(env);
-  const ran = await runLiveDemo(env, body.demo.id, ORIGIN, {
+  const ran = await runLiveDemo(env, body.demo.id, body.token, ORIGIN, {
     runOnMachine: trustedMachine,
     cancelInBrowser: async () => ({ ok: false, refused: "The page does not say cancelled." }),
+    sendTrace: noTrace,
   });
   const browser = ran.body.demo.steps.find((s) => s.key === "browser");
   assert.equal(browser.status, "failed");
   assert.equal(browser.text, "The page does not say cancelled.");
   assert.equal(ran.body.demo.steps.find((s) => s.key === "verify").status, "skipped");
+  assert.equal((await readSubscription(db, ran.body.demo.account)).status, "active");
 });
 
-test("one live run at a time, a daily cap, and missing keys are named", async () => {
+test("one run holds the portal: a second start and the signed-in cancel wait their turn", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const first = await startLiveDemo(env, now);
+  assert.equal(first.status, 201);
+  const second = await startLiveDemo(env, now + 1000);
+  assert.equal(second.status, 409);
+  assert.equal(second.body.demo.id, first.body.demo.id, "the busy page can watch the run");
+  assert.equal(second.body.token, undefined, "but it gets no token to start it");
+  // The signed-in exit uses the same lock for its cancel step.
+  assert.equal(await takePortal(db, "signed-in-run", 60000, now + 2000), false);
+  // A created run that is never started gives the portal back.
+  const later = await startLiveDemo(env, now + 2 * 60 * 1000);
+  assert.equal(later.status, 201);
+  assert.equal((await getDemo(db, first.body.demo.id)).status, "failed");
+  await releasePortal(db, later.body.demo.id);
+  assert.equal(await takePortal(db, "signed-in-run", 60000), true);
+});
+
+test("a run that stops reporting is shown as stopped, not running forever", async () => {
+  const db = d1();
+  const env = { ...keys, DB: db };
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const { body } = await startLiveDemo(env, now);
+  db.prepare("UPDATE live_demos SET status = 'running', updated_at = ? WHERE id = ?").bind(new Date(now).toISOString(), body.demo.id).run();
+  const fresh = await settleDemo(db, await getDemo(db, body.demo.id), now + 60 * 1000);
+  assert.equal(fresh.status, "running");
+  const stale = await settleDemo(db, await getDemo(db, body.demo.id), now + 9 * 60 * 1000);
+  assert.equal(stale.status, "failed");
+  assert.match(JSON.parse(stale.steps)[0].text, /stopped reporting/);
+  assert.equal((await getDemo(db, body.demo.id)).status, "failed");
+});
+
+test("a daily cap, and missing keys are named", async () => {
   const db = d1();
   const missing = await startLiveDemo({ DB: db });
   assert.equal(missing.status, 503);
@@ -149,19 +222,38 @@ test("one live run at a time, a daily cap, and missing keys are named", async ()
 
   const env = { ...keys, DB: db };
   const now = Date.parse("2026-12-13T23:00:00Z");
-  const first = await startLiveDemo(env, now);
-  assert.equal(first.status, 201);
-  const second = await startLiveDemo(env, now + 1000);
-  assert.equal(second.status, 409);
-  assert.equal(second.body.demo.id, first.body.demo.id);
-  // An abandoned run stops blocking after a few minutes.
-  assert.equal((await startLiveDemo(env, now + 7 * 60 * 1000)).status, 201);
-
+  assert.equal((await startLiveDemo(env, now)).status, 201);
   for (let i = 0; i < DAILY_RUNS; i++) {
-    db.prepare("INSERT INTO live_demos (id, status, account, steps, created_at) VALUES (?, 'done', 'SBX-AAAAAA', '[]', ?)")
-      .bind(crypto.randomUUID(), "2026-12-13T23:30:00.000Z").run();
+    db.prepare("INSERT INTO live_demos (id, status, token, steps, created_at, updated_at) VALUES (?, 'done', 't', '[]', ?, ?)")
+      .bind(crypto.randomUUID(), "2026-12-13T23:30:00.000Z", "2026-12-13T23:30:00.000Z").run();
   }
-  const capped = await startLiveDemo(env, now + 20 * 60 * 1000);
-  assert.equal(capped.status, 429);
+  assert.equal((await startLiveDemo(env, now + 20 * 60 * 1000)).status, 429);
   assert.equal(await getDemo(db, "not-a-uuid"), null);
+});
+
+test("the TraceRoot upload is OTLP protobuf with a run span and a span per step", async () => {
+  const demo = {
+    id: "d1", account: "SBX-AAAAAA", status: "done", createdAt: "2026-12-14T00:00:00.000Z", finishedAt: "2026-12-14T00:00:09.000Z",
+    steps: [{ key: "machine", title: "Smol machine", status: "done", text: "ok", startedAt: "2026-12-14T00:00:01.000Z", endedAt: "2026-12-14T00:00:05.000Z" }],
+  };
+  const spans = liveDemoSpans(demo, "0123456789abcdef0123456789abcdef");
+  assert.equal(spans.length, 2);
+  assert.equal(spans[1].parentSpanId, spans[0].spanId);
+  assert.equal(spans[0].startNs, 1797206401000000000n);
+  const bytes = encodeTrace({ serviceName: "vendor-exit", spans });
+  assert.equal(bytes[0], 0x0a, "field 1, length-delimited: resource_spans");
+  assert.ok(Buffer.from(bytes).includes(Buffer.from("vendor-exit:live-demo")));
+
+  assert.deepEqual(await sendTrace({}, demo), { state: "off" });
+  let sent;
+  const res = await sendTrace({ TRACEROOT_API_KEY: "k" }, demo, async (url, init) => {
+    sent = { url, init };
+    return new Response("{}", { status: 200 });
+  });
+  assert.equal(res.state, "recorded");
+  assert.match(res.traceId, /^[0-9a-f]{32}$/);
+  assert.equal(sent.url, "https://app.traceroot.ai/api/v1/public/traces");
+  assert.equal(sent.init.headers["content-type"], "application/x-protobuf");
+  assert.equal(sent.init.headers.authorization, "Bearer k");
+  assert.deepEqual(await sendTrace({ TRACEROOT_API_KEY: "k" }, demo, async () => new Response("", { status: 415 })), { state: "failed", status: 415 });
 });

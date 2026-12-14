@@ -7,7 +7,7 @@ import { missingStack } from "./stack.mjs";
 import { executeApprovedExit, readRun } from "./agent-exit.mjs";
 import { notteFrame, notteReplay } from "./notte-evidence.mjs";
 import { cancelSubscription, readSubscription, vendorPage, VENDOR_PATHS } from "./vendor.mjs";
-import { demoBrowser, getDemo, readDemo, runLiveDemo, startLiveDemo } from "./live-demo.mjs";
+import { demoBrowser, getDemo, readDemo, runLiveDemo, settleDemo, startLiveDemo } from "./live-demo.mjs";
 // The admin page is bundled into the Worker, so no one can fetch it as a file.
 import adminPage from "../admin/demo.html";
 
@@ -341,13 +341,14 @@ async function route(request, env, context) {
   if (live) {
     const [, id, action] = live;
     if (action === "run" && request.method === "POST") {
-      const task = runLiveDemo(env, id, siteOrigin(env));
+      const { token } = (await request.json().catch(() => ({}))) || {};
+      const task = runLiveDemo(env, id, token, siteOrigin(env));
       context?.waitUntil?.(task.then(() => {}, () => {}));
       const ran = await task;
       return json(ran.body, ran.status);
     }
     if (request.method !== "GET") return json({ error: "No such route" }, 404);
-    const row = await getDemo(env.DB, id);
+    const row = await settleDemo(env.DB, await getDemo(env.DB, id));
     if (!row) return json({ error: "No such live run." }, 404);
     if (!action) return json({ demo: readDemo(row) });
     const browser = demoBrowser(row);

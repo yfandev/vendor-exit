@@ -113,3 +113,34 @@ Build a hackathon-winning, end-to-end **Vendor Exit** personal agent and UI for 
     cancel POST the click makes.
 - Not verified: a production run with the real Notte and Smol (no keys on this machine), and the Sites
   deploy (no deploy access from here). TraceRoot is not in the Worker path.
+
+### Review fixes and TraceRoot (16:20 PT)
+
+- An adversarial review of `022951f..28c88c0` found these problems, now fixed:
+  - **High, wrong subscription.** The browser cancels the newest subscription, which might
+    belong to another run. Fix: a portal lock shared with the signed-in cancel step, the
+    sandbox opened right before the browser, and a verify that requires the record to have
+    changed after the browser started.
+  - **Stuck runs.** A run cut off mid-way stayed "Running" forever. Fix: `settleDemo` marks
+    a run Stopped after 90 seconds unstarted or 8 minutes with no report.
+  - **One run at a time.** The check was not atomic. Fix: `INSERT … ON CONFLICT … WHERE
+    expired` on the lock.
+  - **Anyone could start a run.** Fix: a per-run token is required on `/run`.
+- Not fixed, low risk:
+  - Frame polls are not cached per viewer.
+  - Anyone who sees an SBX ID can POST a cancel with curl, since the Origin check only
+    stops browsers. That can only disrupt a demo.
+- TraceRoot:
+  - `app.traceroot.ai/api/v1/public/traces` answers 415 to OTLP JSON, so `worker/traceroot.mjs`
+    hand-encodes OTLP protobuf.
+  - The encoding decodes correctly with the OpenTelemetry protobuf schema (`otlp-transformer`
+    root.js): resource, scope, parent and child links, ns times, error status, TraceRoot attributes.
+  - TraceRoot returns 200 even for garbage bytes (it stores the raw upload and processes it
+    later). So a 2xx proves only acceptance, not that the trace appears in the UI.
+  - The key is kept owner-only at `~/.secrets/vendor-exit-traceroot.env` (the source was
+    `/tmp/traceroot.env`).
+  - Local runs uploaded trace IDs `afbb442f42092132e97d6149b4b26613` and
+    `7d9d9599330c1648372f9023ebe02fb6`. A probe uploaded `82c96362d6014eface811e93edd33e99`.
+- Checks: `npm test` 63/63, `npm run build` OK, and the browser run of `/live` at
+  1365×900 and 390×844 shows Verified plus a TraceRoot trace ID.
+- Production still needs `TRACEROOT_API_KEY` added in Sites secrets, then build and deploy.
