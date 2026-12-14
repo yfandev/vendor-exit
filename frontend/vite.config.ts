@@ -26,6 +26,7 @@ export default defineConfig({
       input: {
         homepage: fileURLToPath(new URL("./index.html", import.meta.url)),
         agent: fileURLToPath(new URL("./agent.html", import.meta.url)),
+        live: fileURLToPath(new URL("./live.html", import.meta.url)),
       },
     },
   },

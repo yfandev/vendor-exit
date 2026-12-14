@@ -1,4 +1,5 @@
 import { cancelInBrowser, disputeInBrowser, payInBrowser, runOnMachine } from "./stack.mjs";
+import { openSandbox } from "./vendor.mjs";
 
 export function readRun(row) {
   const events = JSON.parse(row.events);
@@ -65,6 +66,9 @@ export async function executeApprovedExit(env, run, events, stopIds, origin) {
   }
 
   try {
+    // The retainer page shows the newest test subscription. Open a fresh one,
+    // so this run cancels an active subscription.
+    await openSandbox(env.DB);
     const payment = await browserStep("pay", (onSession) => payInBrowser(env, run.amount, fetch, onSession),
       `Pay ${run.amount.toFixed(2)} to Hatchwork in a real browser`);
     if (!payment.ok) return await stop("Pay Hatchwork in the browser", payment.refused);

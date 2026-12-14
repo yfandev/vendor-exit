@@ -1,9 +1,57 @@
 // The Hatchwork portal. It is one page per step of the exit, so the Notte
-// browser has a real page to open and a real button to click. The page writes
-// the confirmation number after the click, the way a vendor would.
+// browser has a real page to open and a real button to click.
+//
+// The retainer is a real record in the database. Each live run opens a fresh
+// sandbox subscription, and the Confirm cancellation click changes that record
+// on the server before the page says "cancelled". Reloading the page, or reading
+// the record directly, shows the state the vendor holds, not what the agent said.
 
 const ACCOUNT = "Hatchwork \u00b7 acct 8821";
 const AMOUNT = "$4,800.00";
+const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
+
+function code(length) {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return [...bytes].map((b) => CODE[b % CODE.length]).join("");
+}
+
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export const SANDBOX_ID = /^SBX-[A-Z0-9]{6}$/;
+
+async function subscriptionTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS hatchwork_subscriptions (id TEXT PRIMARY KEY, status TEXT NOT NULL, confirmation TEXT, created_at TEXT NOT NULL, changed_at TEXT)").run();
+}
+
+// A fresh test subscription. The newest one is the one the portal shows.
+export async function openSandbox(db) {
+  await subscriptionTable(db);
+  const row = { id: "SBX-" + code(6), status: "active", confirmation: null, created_at: new Date().toISOString(), changed_at: null };
+  await db.prepare("INSERT INTO hatchwork_subscriptions (id, status, confirmation, created_at) VALUES (?, ?, NULL, ?)")
+    .bind(row.id, row.status, row.created_at).run();
+  return row;
+}
+
+export async function readSubscription(db, id) {
+  await subscriptionTable(db);
+  if (id !== undefined) {
+    if (!SANDBOX_ID.test(String(id))) return null;
+    return (await db.prepare("SELECT * FROM hatchwork_subscriptions WHERE id = ?").bind(id).first()) || null;
+  }
+  return (await db.prepare("SELECT * FROM hatchwork_subscriptions ORDER BY created_at DESC LIMIT 1").first()) || null;
+}
+
+// Only an active subscription can be cancelled, and only once.
+export async function cancelSubscription(db, id) {
+  if (!SANDBOX_ID.test(String(id))) return { ok: false };
+  await subscriptionTable(db);
+  const confirmation = "BL-" + code(6);
+  const changed = await db.prepare("UPDATE hatchwork_subscriptions SET status = 'cancelled', confirmation = ?, changed_at = ? WHERE id = ? AND status = 'active'")
+    .bind(confirmation, new Date().toISOString(), id).run();
+  if (!(changed?.meta?.changes ?? changed?.changes)) return { ok: false };
+  return { ok: true, confirmation };
+}
 
 const style = `
   :root { color-scheme: light; }
@@ -60,7 +108,25 @@ ${body}
     if (confirm) confirm.hidden = false;
   });
   const confirm = document.getElementById("confirm");
-  if (confirm) confirm.addEventListener("click", () => finish("Subscription cancelled. Confirmation " + random() + "."));
+  // The server changes the record first. The request is synchronous so the
+  // page text is final the moment the click returns.
+  if (confirm) confirm.addEventListener("click", () => {
+    let result = null;
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/hatchwork/account/retainer/cancel", false);
+      xhr.setRequestHeader("content-type", "application/json");
+      xhr.send(JSON.stringify({ account: confirm.dataset.account || "" }));
+      if (xhr.status === 200) result = JSON.parse(xhr.responseText);
+    } catch {
+      result = null;
+    }
+    if (result && result.ok && result.confirmation) {
+      finish("Subscription cancelled. Confirmation " + result.confirmation + ".");
+    } else {
+      finish("The cancellation did not go through. The retainer is still active.");
+    }
+  });
   const dispute = document.getElementById("dispute");
   if (dispute) dispute.addEventListener("click", () => finish("Dispute filed. Case " + random() + "."));
 </script>
@@ -68,7 +134,33 @@ ${body}
 </html>`;
 }
 
-export function vendorPage(path) {
+function retainerPage(sub) {
+  if (!sub) {
+    return page(
+      "Retainer",
+      `<h1>Retainer</h1>
+<p class="note">No sandbox subscription is open. Start a live run to open one.</p>`,
+    );
+  }
+  const cancelled = sub.status === "cancelled";
+  const account = escapeHtml(sub.id);
+  return page(
+    "Retainer",
+    `<h1>Retainer</h1>
+<dl>
+  <dt>Plan</dt><dd>Studio retainer</dd>
+  <dt>Account</dt><dd id="account">${account}</dd>
+  <dt>Next renewal</dt><dd>${cancelled ? "None" : "1 January 2027"}</dd>
+  <dt>Status</dt><dd id="status">${cancelled ? "Cancelled" : "Active"}</dd>
+</dl>
+${cancelled
+    ? `<p class="done">Subscription cancelled. Confirmation ${escapeHtml(sub.confirmation)}.</p>`
+    : `<button id="cancel" class="quiet">Cancel retainer</button>
+<button id="confirm" data-account="${account}" hidden>Confirm cancellation</button>`}`,
+  );
+}
+
+export function vendorPage(path, sub) {
   if (path === "/hatchwork/account" || path === "/hatchwork/account/invoice") {
     const paying = path.endsWith("/invoice");
     return page(
@@ -85,19 +177,7 @@ ${paying ? "" : '<p class="note">The retainer renews monthly until it is cancell
     );
   }
 
-  if (path === "/hatchwork/account/retainer") {
-    return page(
-      "Retainer",
-      `<h1>Retainer</h1>
-<dl>
-  <dt>Plan</dt><dd>Studio retainer</dd>
-  <dt>Next renewal</dt><dd>1 January 2027</dd>
-  <dt>Status</dt><dd>Active</dd>
-</dl>
-<button id="cancel" class="quiet">Cancel retainer</button>
-<button id="confirm" hidden>Confirm cancellation</button>`,
-    );
-  }
+  if (path === "/hatchwork/account/retainer") return retainerPage(sub);
 
   if (path === "/hatchwork/disputes") {
     return page(

@@ -66,16 +66,27 @@ export function CommandStage() {
             <p className="text-[1rem] sm:text-[1.125rem] text-ink-2">
               Your agent keeps its own safety stops and run history.
             </p>
-            <a
-              href="/agent"
-              className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
-            >
-              Sign in to your agent
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href="/live"
+                className="inline-flex items-center min-h-[48px] rounded-[2px] bg-ink px-6 py-2.5 text-[1rem] font-semibold text-white hover:bg-ink-2"
+              >
+                Run live demo
+              </a>
+              <a
+                href="/agent"
+                className="inline-flex items-center min-h-[48px] rounded-[2px] border border-rule px-5 py-2.5 text-[1rem] font-medium text-ink hover:bg-sunk"
+              >
+                Sign in to your agent
+              </a>
+            </div>
+            <p className="text-[0.9375rem] text-ink-3">
+              The live demo cancels a test subscription in a real browser and checks the vendor&apos;s record.
+            </p>
           </div>
 
           <div className="space-y-2 border-t border-hairline pt-5">
-            <h2 className="text-[1rem] font-semibold text-ink">Hatchwork simulation</h2>
+            <h2 className="text-[1rem] font-semibold text-ink">Walkthrough with sample data</h2>
             <p className="text-[0.9375rem] text-ink-2">
               See a bank details check and payment approval during a vendor exit with sample data.
             </p>

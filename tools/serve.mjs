@@ -57,6 +57,7 @@ createServer(async (req, res) => {
   let rel = decodedPath;
   if (rel === "/") rel = "/index.html";
   else if (rel === "/agent" || rel === "/agent/") rel = "/agent.html";
+  else if (rel === "/live" || rel === "/live/") rel = "/live.html";
   else if (rel === "/app" || rel === "/app/") {
     res.writeHead(302, { location: "/" });
     res.end();

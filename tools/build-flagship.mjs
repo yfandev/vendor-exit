@@ -22,6 +22,7 @@ const expected = [
   "worker.js",
   "machine-run.js",
   "agent.html",
+  "live.html",
   "engine/api.js",
 ];
 
@@ -29,7 +30,7 @@ for (const rel of expected) {
   await stat(fileURLToPath(new URL(`../public/${rel}`, import.meta.url)));
 }
 
-for (const page of ["index.html", "agent.html"]) {
+for (const page of ["index.html", "agent.html", "live.html"]) {
   const html = await readFile(new URL(`../public/${page}`, import.meta.url), "utf8");
   const entry = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
   if (!html.includes('<div id="root"></div>') || !entry?.startsWith("./assets/")) {

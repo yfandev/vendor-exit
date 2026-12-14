@@ -6,7 +6,8 @@ import { buildGoogleAuthUrl, exchangeGoogleCode, fetchGoogleUser } from "./googl
 import { missingStack } from "./stack.mjs";
 import { executeApprovedExit, readRun } from "./agent-exit.mjs";
 import { notteFrame, notteReplay } from "./notte-evidence.mjs";
-import { vendorPage, VENDOR_PATHS } from "./vendor.mjs";
+import { cancelSubscription, readSubscription, vendorPage, VENDOR_PATHS } from "./vendor.mjs";
+import { demoBrowser, getDemo, readDemo, runLiveDemo, startLiveDemo } from "./live-demo.mjs";
 // The admin page is bundled into the Worker, so no one can fetch it as a file.
 import adminPage from "../admin/demo.html";
 
@@ -302,7 +303,23 @@ async function route(request, env, context) {
     return redirect(siteOrigin(env) + "/agent", [cookie(SESSION_COOKIE, "", 0)]);
   }
 
-  if (VENDOR_PATHS.includes(p)) return html(vendorPage(p));
+  // The Confirm cancellation click. It changes the vendor's record, then the
+  // page says cancelled with the number the server wrote.
+  if (p === "/hatchwork/account/retainer/cancel") {
+    if (request.method !== "POST") return text("Method not allowed", 405);
+    if (request.headers.get("origin") !== url.origin) return json({ ok: false }, 403);
+    const body = await request.json().catch(() => ({}));
+    const result = await cancelSubscription(env.DB, String(body?.account || ""));
+    return json(result, result.ok ? 200 : 409);
+  }
+
+  if (VENDOR_PATHS.includes(p)) {
+    const account = url.searchParams.get("acct");
+    const sub = p === "/hatchwork/account/retainer"
+      ? await readSubscription(env.DB, account === null ? undefined : account)
+      : undefined;
+    return html(vendorPage(p, sub));
+  }
 
   if (!p.startsWith("/api/")) {
     // The host serves agent.html at the clean path /agent.
@@ -312,6 +329,43 @@ async function route(request, env, context) {
 
   if (request.method !== "GET" && request.headers.get("origin") !== siteOrigin(env)) {
     return json({ error: "Wrong origin" }, 403);
+  }
+
+  // The live demo needs no sign-in. One run at a time, capped per day.
+  if (p === "/api/live-demo" && request.method === "POST") {
+    const started = await startLiveDemo(env);
+    return json(started.body, started.status);
+  }
+  const live = p.match(/^\/api\/live-demo\/([0-9a-f-]{36})(?:\/(run|frame|replay))?$/);
+  if (live) {
+    const [, id, action] = live;
+    if (action === "run" && request.method === "POST") {
+      const task = runLiveDemo(env, id, siteOrigin(env));
+      context?.waitUntil?.(task.then(() => {}, () => {}));
+      const ran = await task;
+      return json(ran.body, ran.status);
+    }
+    if (request.method !== "GET") return json({ error: "No such route" }, 404);
+    const row = await getDemo(env.DB, id);
+    if (!row) return json({ error: "No such live run." }, 404);
+    if (!action) return json({ demo: readDemo(row) });
+    const browser = demoBrowser(row);
+    if (action === "replay") {
+      return json(browser?.sessionId && browser.status === "closed"
+        ? await notteReplay(env, browser.sessionId)
+        : { state: "unavailable" });
+    }
+    if (action === "frame") {
+      if (row.status !== "running" || browser?.status !== "watching" || !browser.sessionId) {
+        return json({ error: "No live frame" }, 404);
+      }
+      const frame = await notteFrame(env, siteOrigin(env), browser.sessionId);
+      return frame
+        ? new Response(frame, {
+            headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+          })
+        : json({ error: "No live frame" }, 404);
+    }
   }
 
   await schema(env.DB);
