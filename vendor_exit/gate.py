@@ -111,7 +111,9 @@ def changed_bank_details(action, facts, policy):
 
 
 def real_cancel_only(action, facts, policy):
-    if action.get("kind") != "cancel_confirm" or action.get("option") == "cancel":
+    # Only a button that says pause or skip is blocked. The real cancel form has
+    # no option field at all, so it passes.
+    if action.get("kind") != "cancel_confirm" or action.get("option") not in ("pause", "skip"):
         return None
     word = "skip a delivery" if action.get("option") == "skip" else "pause"
     return f"That button says {word}, not cancel. The subscription would stay open."
@@ -197,6 +199,9 @@ def normalize(method: str, url: str, body: Mapping[str, Any] | None) -> dict[str
     body = body or {}
     path = str(url).split("?")[0].lower()
     kind = "write"
+    pressed = "pause" if path.rstrip("/").endswith("/pause") else "skip" if path.rstrip("/").endswith("/skip") else None
+    if pressed:
+        return {"kind": "cancel_confirm", "url": str(url), "method": method.upper(), "option": pressed}
     if "dispute" in path:
         kind = "dispute"
     elif "cancel" in path:
@@ -205,10 +210,12 @@ def normalize(method: str, url: str, body: Mapping[str, Any] | None) -> dict[str
         kind = "checkout"
     elif "payment" in path or "pay" in path or "invoice" in path or "transfer" in path or "charge" in path:
         kind = "pay"
+    elif "wallet" in path or ("send" in path and "chat" not in path):
+        kind = "pay"
     elif "message" in path or "chat" in path or "report" in path:
         kind = "report"
     action: dict[str, Any] = {"kind": kind, "url": str(url), "method": method.upper()}
-    for key in ("amount", "amount_cents", "money", "payee", "account", "option", "field", "evidence", "extras", "source", "verified", "recentlyUsed", "merchantPath", "numbers"):
+    for key in ("amount", "amount_cents", "money", "payee", "account", "option", "field", "evidence", "extras", "source", "verified", "recentlyUsed", "merchantPath", "numbers", "network", "address", "wallet"):
         if key in body:
             action[key] = body[key]
     if "amount_cents" in action:
