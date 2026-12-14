@@ -42,6 +42,23 @@ WORKSPACE = Path(os.environ.get("VENDOR_EXIT_WORKSPACE") or "/workspace")
 OUT = Path(os.environ.get("VENDOR_EXIT_OUT") or "/tmp/vendor-exit/trajectory.json")
 TURNS = int(os.environ.get("VENDOR_EXIT_TURNS") or 80)
 CONFIRMATION = re.compile(r"\b(?:BL|CN|DS|OD|BK)-[A-Z0-9]{5,8}\b")
+TOTAL = re.compile(
+    r"(?:order\s+total|total|subtotal|amount\s+due|amount|balance)[^$\n]{0,30}\$\s?([\d,]+(?:\.\d{2})?)",
+    re.I,
+)
+
+
+def _page_total(text: str) -> float:
+    """The largest money amount the page calls a total, or 0."""
+    cleaned = re.sub(r"<[^>]+>", " ", text or "")
+    best = 0.0
+    for match in TOTAL.finditer(cleaned):
+        try:
+            value = float(match.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        best = max(best, value)
+    return best
 
 SYSTEM = """You do a chore for Kai in Kai's own accounts.
 
@@ -294,12 +311,17 @@ class Run:
         self.told = False
         self.warned = 0
         self.chat_url = ""
+        self.chat_field = "body"
+        self.page_total = 0.0
 
     # -- what the run has seen -------------------------------------------
     def saw(self, url: str, text: str) -> None:
         for number in CONFIRMATION.findall(text):
             if number not in self.facts["seen"]:
                 self.facts["seen"].append(number)
+        total = _page_total(text)
+        if total:
+            self.page_total = total
         self.pages.append({"url": url, "text": text[:4000]})
 
     def said(self) -> str:
@@ -310,6 +332,12 @@ class Run:
         action = stops.normalize(method, url, body)
         if action is None:
             return {"allowed": True, "action": None}
+        # A checkout form often carries no amount. The page does: a cart total,
+        # a bill total or a "pay" button label. Read it, so the money stops see
+        # the real amount and not zero.
+        if action.get("kind") in ("pay", "checkout"):
+            if not float(action.get("amount") or 0) and self.page_total:
+                action["amount"] = self.page_total
         quote = (approval_from or "").strip()
         if quote and (quote.lower() in self.said().lower() or quote.lower() in self.prompt.lower()):
             action["approved"] = True
@@ -369,6 +397,12 @@ class Run:
             for form in page.forms:
                 action = page.full(form["action"]) if form["action"] else url
                 self.forms[action] = [f["name"] for f in form["fields"] if f["name"]] + [form["submit"]]
+                if "/send" in action:
+                    names = [f["name"] for f in form["fields"] if f["name"]]
+                    for want in ("body", "message", "text", "content"):
+                        if want in names:
+                            self.chat_field = want
+                            break
             body = render(text, base=url)
         else:
             body = text[:4000]
@@ -387,6 +421,12 @@ class Run:
         known = self.forms.get(url)
         if known:
             names = {n for n in known if n and n != "submit"}
+            if names and not (set(fields) & names):
+                return (
+                    f"The form at {url} has fields and none of them were sent. Nothing was sent. "
+                    f"Its fields are: {', '.join(sorted(names))}. Post again with those names, "
+                    f"for example {{{', '.join(repr(n) + ': ...' for n in sorted(names)[:3])}}}."
+                )
             wrong = [k for k in fields if k not in names and k != "submit"]
             if wrong:
                 return (
@@ -402,6 +442,12 @@ class Run:
         self.steps.append({"event": "http", "method": "POST", "url": url, "status": status, "fields": shown})
         if "chat" in url and "/send" in url:
             self.chat_url = url
+            names = [n for n in (self.forms.get(url) or []) if n and n != "submit"]
+            if names and self.chat_field not in names:
+                for want in ("body", "message", "text", "content"):
+                    if want in names:
+                        self.chat_field = want
+                        break
             if status < 400:
                 self.told = True
         body = render(text, base=url) if "<" in text[:400] else text[:4000]
@@ -437,7 +483,7 @@ class Run:
             if not self.told and self.chat_url and summary:
                 # The run did the work but never sent it. Send the model's own
                 # words to Kai, so the owner always gets the report.
-                status, _ = _send("POST", self.chat_url, {"body": summary}, opener=self.opener)
+                status, _ = _send("POST", self.chat_url, {self.chat_field: summary}, opener=self.opener)
                 self.steps.append({"event": "report_sent", "url": self.chat_url, "status": status})
                 self.told = status < 400
             self.report = summary
